@@ -28,6 +28,8 @@ test("a bad manifest is named", () => {
   assert.match(manifestProblems(manifest({ images: [image("x", 0x9000, 16)] }))[0], /overlaps nvs/);
   assert.match(manifestProblems(manifest({ images: [{ ...image("x", 0, 16), path: "../evil.bin" }] })).join(), /path/);
   assert.match(manifestProblems(manifest({ images: [{ ...image("x", 0, 16), sha256: "" }] })).join(), /hashes/);
+  assert.ok(manifestProblems(manifest({ images: [image("x", -0x10000, 16)] })).length);
+  assert.match(manifestProblems(manifest({ images: [image("a", 0x20000, 1000), image("b", 0x20010, 1000)] })).join(), /b overlaps a/);
 });
 test("the table on a board reads back", () => assert.deepEqual(parseTable(table(partitions)), partitions));
 test("a blank table is empty", () => assert.deepEqual(parseTable(new Uint8Array(64).fill(0xff)), []));
