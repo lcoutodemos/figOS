@@ -12,8 +12,11 @@ export function manifestProblems(m) {
   if (!Array.isArray(m.partitions) || !Array.isArray(m.kept_on_update)) return [...bad, "no partition table"];
   for (const i of m.images) {
     if (!/^[A-Za-z0-9._-]+$/.test(i.path ?? "")) bad.push(`image path ${i.path}`);
-    if (!SHA.test(i.sha256 ?? "") || !MD5.test(i.md5 ?? "") || !(i.size > 0) || !Number.isInteger(i.offset)) bad.push(`image ${i.name} lacks its hashes or offset`);
+    if (!SHA.test(i.sha256 ?? "") || !MD5.test(i.md5 ?? "") || !(i.size > 0) || !Number.isInteger(i.offset) || i.offset < 0) bad.push(`image ${i.name} lacks its hashes or offset`);
   }
+  const sorted = [...m.images].sort((a, b) => a.offset - b.offset);
+  for (let k = 1; k < sorted.length; k++)
+    if (sorted[k].offset < sorted[k - 1].offset + sorted[k - 1].size) bad.push(`${sorted[k].name} overlaps ${sorted[k - 1].name}`);
   for (const i of m.images) for (const label of m.kept_on_update) {
     const p = m.partitions.find((x) => x.label === label);
     if (p && i.offset < p.offset + p.size && p.offset < i.offset + i.size) bad.push(`${i.name} overlaps ${label}, which an update keeps`);
