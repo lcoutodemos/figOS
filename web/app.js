@@ -285,6 +285,8 @@ $("wifi-form").addEventListener("submit", async (ev) => {
   const pass = $("wifi-pass").value;
   if (!ssid) { note($("wifi-result"), "Pick a network, or type its name.", "warn"); return; }
   if (pass && pass.length < 8) { note($("wifi-result"), "A Wi-Fi password has at least 8 characters.", "warn"); return; }
+  if (new TextEncoder().encode(ssid).length > 32) { note($("wifi-result"), "That network name is too long - Wi-Fi names are at most 32 bytes.", "warn"); return; }
+  if (pass.length > 63) { note($("wifi-result"), "That password is too long - Wi-Fi passwords are at most 63 characters.", "warn"); return; }
   $("wifi-join").disabled = true;
   note($("wifi-result"), `Joining ${ssid}…`);
   face("Joining", ssid, null, "");
