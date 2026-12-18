@@ -21,7 +21,7 @@ const sectorEnd = (i) => Math.ceil((i.offset + i.padded_size) / SECTOR) * SECTOR
 export function manifestProblems(m) {
   const bad = [];
   if (!m || m.schema !== 1) return ["this is not a figOS release manifest (schema 1)"];
-  if (m.product !== "figOS" || !m.version) bad.push("no product or version");
+  if (m.product !== "figOS" || typeof m.version !== "string" || !m.version) bad.push("no product or version");
   if (m.board?.chip !== "ESP32-S3" || !BOARDS[m.board?.flash_mb]) bad.push("no supported board (its chip and flash size)");
   if (!Array.isArray(m.images) || !m.images.length) return [...bad, "no images"];
   if (!Array.isArray(m.partitions) || !Array.isArray(m.kept_on_update)) return [...bad, "no partition table"];
