@@ -42,7 +42,9 @@ export function manifestProblems(m) {
     if (!p || typeof p.label !== "string" || !int(p.offset) || !int(p.size)) bad.push(`partition ${k + 1} lacks its label, offset or size`);
   });
   if (bad.length) return bad;
-  const paths = m.images.map((i) => i.path);
+  const paths = m.images.map((i) => i?.path);
+  const names = m.images.map((i) => i?.name);
+  if (new Set(names).size !== names.length) bad.push("two images have the same name");
   if (new Set(paths).size !== paths.length) bad.push("two images have the same file");
   const flash = m.board.flash_mb * MB;
   const sorted = [...m.images].sort((a, b) => a.offset - b.offset);
