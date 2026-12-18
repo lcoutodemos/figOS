@@ -23,6 +23,10 @@ const table = (parts) => {
 };
 
 test("a sound manifest", () => assert.deepEqual(manifestProblems(manifest()), []));
+test("a partition running past the flash is named", () => {
+  const parts = partitions.map((p) => p.label === "figstore" ? { ...p, size: p.size + 0x1000 } : p);
+  assert.ok(manifestProblems(manifest({ partitions: parts })).some((x) => /partition runs past/.test(x)));
+});
 test("a bad manifest is named", () => {
   assert.ok(manifestProblems({ schema: 2 }).length);
   assert.ok(manifestProblems(null).length);
