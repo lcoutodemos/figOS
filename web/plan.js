@@ -55,6 +55,7 @@ export function manifestProblems(m) {
   if (!m.images.some((i) => i.offset === TABLE_AT)) bad.push("no partition table at 0x8000");
   // the keep list is what an update promises: every partition but the firmware slots, and nothing that isn't there
   const labels = m.partitions.map((p) => p?.label);
+  if (new Set(labels).size !== labels.length) bad.push("two partitions have the same label");
   for (const label of labels)
     if (!REPLACED_ON_UPDATE.includes(label) && !m.kept_on_update.includes(label)) bad.push(`an update would overwrite ${label}`);
   for (const label of m.kept_on_update) if (!labels.includes(label)) bad.push(`the kept partition ${label} isn't in the table`);
