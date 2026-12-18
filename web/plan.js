@@ -42,6 +42,9 @@ export function manifestProblems(m) {
     if (!p || typeof p.label !== "string" || !int(p.offset) || !int(p.size)) bad.push(`partition ${k + 1} lacks its label, offset or size`);
   });
   if (bad.length) return bad;
+  const byOffset = [...m.partitions].sort((a, b) => a.offset - b.offset);
+  for (let k = 1; k < byOffset.length; k++)
+    if (byOffset[k].offset < byOffset[k - 1].offset + byOffset[k - 1].size) bad.push(`the ${byOffset[k].label} partition overlaps ${byOffset[k - 1].label}`);
   const paths = m.images.map((i) => i.path);
   if (new Set(paths).size !== paths.length) bad.push("two images have the same file");
   const flash = m.board.flash_mb * MB;
