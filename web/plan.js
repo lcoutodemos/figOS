@@ -58,6 +58,7 @@ export function manifestProblems(m) {
   for (const label of labels)
     if (!REPLACED_ON_UPDATE.includes(label) && !m.kept_on_update.includes(label)) bad.push(`an update would overwrite ${label}`);
   for (const label of m.kept_on_update) if (!labels.includes(label)) bad.push(`the kept partition ${label} isn't in the table`);
+  if (new Set(m.kept_on_update).size !== m.kept_on_update.length) bad.push("a partition is listed twice in kept_on_update");
   for (const i of m.images) for (const label of m.kept_on_update) {
     const p = m.partitions.find((x) => x.label === label);
     if (p && i.offset < p.offset + p.size && p.offset < sectorEnd(i)) bad.push(`${i.name} overlaps ${label}, which an update keeps`);
