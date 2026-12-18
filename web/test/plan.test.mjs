@@ -23,6 +23,10 @@ const table = (parts) => {
 };
 
 test("a sound manifest", () => assert.deepEqual(manifestProblems(manifest()), []));
+test("duplicate image names are named", () => {
+  const m = manifest(); m.images[1] = { ...m.images[1], name: m.images[0].name };
+  assert.ok(manifestProblems(m).some((x) => /same name/.test(x)));
+});
 test("a bad manifest is named", () => {
   assert.ok(manifestProblems({ schema: 2 }).length);
   assert.ok(manifestProblems(null).length);
