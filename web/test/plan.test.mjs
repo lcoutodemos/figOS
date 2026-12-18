@@ -23,6 +23,10 @@ const table = (parts) => {
 };
 
 test("a sound manifest", () => assert.deepEqual(manifestProblems(manifest()), []));
+test("duplicate partition labels are named", () => {
+  const parts = partitions.map((p) => p.label === "otadata" ? { ...p, label: "nvs" } : p);
+  assert.ok(manifestProblems(manifest({ partitions: parts })).some((x) => /same label/.test(x)));
+});
 test("a bad manifest is named", () => {
   assert.ok(manifestProblems({ schema: 2 }).length);
   assert.ok(manifestProblems(null).length);
