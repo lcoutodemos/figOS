@@ -23,6 +23,9 @@ const table = (parts) => {
 };
 
 test("a sound manifest", () => assert.deepEqual(manifestProblems(manifest()), []));
+test("a version that is not a non-empty string is named", () => {
+  for (const version of [42, ""]) assert.ok(manifestProblems(manifest({ version })).some((x) => /no product or version/.test(x)));
+});
 test("a bad manifest is named", () => {
   assert.ok(manifestProblems({ schema: 2 }).length);
   assert.ok(manifestProblems(null).length);
