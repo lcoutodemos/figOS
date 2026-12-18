@@ -34,6 +34,11 @@ test("a bad manifest is named", () => {
 });
 
 // both boards' releases as tools/board/make-release.py writes them, from real builds
+
+test("overlapping partitions are named", () => {
+  const parts = partitions.map((p) => p.label === "otadata" ? { ...p, offset: 0xd000 } : p);
+  assert.ok(manifestProblems(manifest({ partitions: parts })).some((x) => /partition overlaps/.test(x)));
+});
 const real = ["waveshare-amoled-1.75c", "crowpanel-1.28"].map((b) => JSON.parse(readFileSync(new URL(`fixtures/${b}.json`, import.meta.url))));
 test("both boards' real releases are sound", () => { for (const m of real) assert.deepEqual(manifestProblems(m), [], m.board.id); });
 
