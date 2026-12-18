@@ -23,6 +23,7 @@ const table = (parts) => {
 };
 
 test("a sound manifest", () => assert.deepEqual(manifestProblems(manifest()), []));
+test("a partition listed twice in kept_on_update is named", () => assert.ok(manifestProblems(manifest({ kept_on_update: ["nvs", "nvs", "figstore"] })).some((x) => /listed twice/.test(x))));
 test("a bad manifest is named", () => {
   assert.ok(manifestProblems({ schema: 2 }).length);
   assert.ok(manifestProblems(null).length);
