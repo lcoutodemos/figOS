@@ -2,6 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { packet, wifiRequest, reader, provision, getState, getInfo, scan, strings, TYPE, RPC, STATE } from "../improv.js";
 
+test("strings stops at a truncated string", () => {
+  assert.deepEqual(strings(Uint8Array.from([4, 4, 1, 97, 5, 98])), ["a"]);
+  assert.deepEqual(strings(Uint8Array.from([4, 3, 5, 97, 98])), []);
+});
 test("a packet: the published layout and checksum", () => {
   const p = packet(TYPE.RPC, [RPC.GET_STATE, 0]);
   assert.deepEqual([...p.subarray(0, 10)], [0x49, 0x4d, 0x50, 0x52, 0x4f, 0x56, 1, 3, 2, 2]);
