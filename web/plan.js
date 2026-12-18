@@ -45,6 +45,7 @@ export function manifestProblems(m) {
   const paths = m.images.map((i) => i.path);
   if (new Set(paths).size !== paths.length) bad.push("two images have the same file");
   const flash = m.board.flash_mb * MB;
+  for (const p of m.partitions) if (p.offset + p.size > flash) bad.push(`the ${p.label} partition runs past the board's ${m.board.flash_mb} MB of flash`);
   const sorted = [...m.images].sort((a, b) => a.offset - b.offset);
   sorted.forEach((i, k) => {
     if (sectorEnd(i) > flash) bad.push(`${i.name} runs past the board's ${m.board.flash_mb} MB of flash`);
