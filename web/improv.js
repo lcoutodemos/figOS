@@ -95,7 +95,13 @@ export function scan(dev, timeoutMs = 12000) {
     if (t !== TYPE.RESULT || d[0] !== RPC.SCAN) return undefined;
     const s = strings(d);
     if (!s.length) return nets;
-    if (s.length >= 3) nets.push({ ssid: s[0], rssi: Number(s[1]), secure: s[2] === "YES" });
+    if (s.length >= 3) {
+        const net = { ssid: s[0], rssi: Number(s[1]), secure: s[2] === "YES" };
+        const at = nets.findIndex((n) => n.ssid === net.ssid);
+        if (at < 0) nets.push(net);
+        else if (net.rssi > nets[at].rssi) nets[at] = net;
+        nets.sort((a, b) => b.rssi - a.rssi);
+      }
     return undefined;
   }, timeoutMs).then((r) => r ?? nets);
 }
