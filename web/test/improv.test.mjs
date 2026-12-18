@@ -2,6 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { packet, wifiRequest, reader, provision, getState, getInfo, scan, strings, TYPE, RPC, STATE } from "../improv.js";
 
+test("scan keeps the strongest result for an SSID, strongest first", async () => {
+  const d = device((_, f) => { f(res(RPC.SCAN, "Home", "-70", "YES")); f(res(RPC.SCAN, "Cafe", "-60", "NO")); f(res(RPC.SCAN, "Home", "-48", "YES")); f(res(RPC.SCAN)); });
+  assert.deepEqual(await scan(d, 100), [{ ssid: "Home", rssi: -48, secure: true }, { ssid: "Cafe", rssi: -60, secure: false }]);
+});
 test("a packet: the published layout and checksum", () => {
   const p = packet(TYPE.RPC, [RPC.GET_STATE, 0]);
   assert.deepEqual([...p.subarray(0, 10)], [0x49, 0x4d, 0x50, 0x52, 0x4f, 0x56, 1, 3, 2, 2]);
