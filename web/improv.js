@@ -51,7 +51,7 @@ export function provision({ write, subscribe, timeoutMs = 30000 }, ssid, passwor
       if (type === TYPE.ERROR && data[0]) done(reject, new Error(ERRORS[data[0]] ?? ERRORS[255]));
       if (type === TYPE.RESULT && data[0] === RPC.WIFI) {
         const n = data[2] ?? 0;
-        if (3 + n > data.length) done(reject, new Error("the board sent a truncated result"));
+        if (n && 3 + n > data.length) done(reject, new Error("the board sent a truncated result"));
         else done(resolve, n ? new TextDecoder().decode(data.subarray(3, 3 + n)) : "");
         
       }
