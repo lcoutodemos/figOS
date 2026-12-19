@@ -64,7 +64,7 @@ export function strings(data) {
   const out = [];
   for (let i = 2; i < data.length; i += 1 + data[i]) {
     if (i + 1 + data[i] > data.length) break;
-    out.push(dec.decode(data.subarray(i + 1, i + 1 + data[i])));
+    out.push(new TextDecoder().decode(data.subarray(i + 1, i + 1 + data[i])));
   }
   return out;
 }
