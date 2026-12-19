@@ -2,6 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { packet, wifiRequest, reader, provision, getState, getInfo, scan, strings, TYPE, RPC, STATE } from "../improv.js";
 
+test("provision: a truncated result URL is refused", async () => {
+  const d = device((_, f) => f(packet(TYPE.RESULT, [RPC.WIFI, 3, 10, 104, 105])));
+  await assert.rejects(provision(d, "a", "bbbbbbbb"), /truncated/);
+});
 test("a packet: the published layout and checksum", () => {
   const p = packet(TYPE.RPC, [RPC.GET_STATE, 0]);
   assert.deepEqual([...p.subarray(0, 10)], [0x49, 0x4d, 0x50, 0x52, 0x4f, 0x56, 1, 3, 2, 2]);
