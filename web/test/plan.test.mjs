@@ -125,12 +125,20 @@ test("an unknown flash size offers nothing that erases the chip", () => {
   assert.ok(assess(manifest(), board({ flashMb: null, table: partitions })).update.open);
 });
 test("another supported board's release is refused", () => {
-  const crow = manifest({ board: { chip: "ESP32-S3", flash_mb: 16 } });
+  const crow = manifest({ board: { id: "crowpanel-1.28", chip: "ESP32-S3", flash_mb: 16 } });
   const a = assess(crow, board({ flashMb: 32 }));
   assert.equal(a.state, "other-board");
   assert.match(a.refuse, /CrowPanel.*Waveshare/);
   assert.equal(assess(manifest(), board({ flashMb: 16 })).state, "small-flash");
-  assert.equal(assess(crow, board({ flashMb: 16 })).state, "other");
+  assert.equal(assess(crow, board({ flashMb: 16, boardId: "crowpanel-1.28" })).state, "other");
+});
+test("16 MB needs an explicit matching model, even for an update with the same partition layout", () => {
+  const m = manifest({ board: { id: "t-encoder-pro", chip: "ESP32-S3", flash_mb: 16 } });
+  const b = board({ flashMb: 16, table: partitions });
+  assert.equal(assess(m, b).state, "choose-board");
+  assert.equal(assess(m, { ...b, boardId: "crowpanel-1.28" }).state, "other-board");
+  assert.ok(assess(m, { ...b, boardId: "t-encoder-pro" }).update.open);
+  assert.match(problems({ board: { id: "t-encoder-pro", chip: "ESP32-S3", flash_mb: 32 } }), /board id/);
 });
 test("a new board: install, no update", () => {
   const a = assess(manifest(), board());

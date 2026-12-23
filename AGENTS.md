@@ -462,13 +462,18 @@ A tap that opens the app: `fig_nav_open_from(x, y, r)` first, so it grows out of
 
 ### What the device has, its knob and its lights (`fig_hw.h`)
 
-design/os/crowpanel.md has the CrowPanel's details. figOS runs on two boards: the Waveshare 1.75C (466 px AMOLED, two buttons, motion sensor, speaker, mics, battery) and
+design/os/crowpanel.md has the CrowPanel's details; docs/t-encoder-pro.md covers the experimental LILYGO target.
+figOS runs on the Waveshare 1.75C (466 px AMOLED, two buttons, motion sensor, speaker, mics, battery) and
 the Elecrow CrowPanel 1.28" (240 px IPS, a **knob** that is also its one button, **five LEDs** under the glass, and none
 of the rest). A missing part is a normal state: `fig_has(FIG_HW_IMU | FIG_HW_MIC …)` says what's there, and
 `fig_app_t.needs = FIG_HW_IMU` leaves an app out where it can't work (Level, Tilt Maze and Notes on the CrowPanel; Lamp needs
 the LEDs, so it exists only there). Sounds are silent with no speaker (the LEDs and the screen are the feedback);
 quick settings, Settings and the power menu show what the board has
 (Lights and Lock instead of Volume and Mute; no battery; Lock instead of Turn off).
+
+The experimental T-Encoder Pro has a 390 px AMOLED, touch and a crown (rotate, click, hold), with no separate
+bottom button or LEDs. `--profile t-encoder-pro` / `make SIZE=390` selects its simulator. The same 466 reference
+coordinates are scaled to 390 px. Its buzzer and vibration are not enabled, and hardware bring-up is unverified.
 
 **The knob** (Wear's rotary input). One detent is one step when turned slowly; a fast turn accelerates (from 8
 detents a second, up to 5 steps a detent; a pause or a change of direction starts again; setting `knob.accel` 0 off, 2
@@ -487,6 +492,10 @@ anticlockwise the notifications, whose cards it then moves through); in quick se
 hold (`.on_hold`, 360 ms), not its press. Held 0.8 s without an app taking the hold: the power menu. The CrowPanel's
 BOOT button, on its back, is the bottom button (the launcher; held: the power menu). With the screen off a turn, a press
 or a touch turns it on and is used up.
+
+On the T-Encoder, GPIO0 is both BOOT and the crown click, never a second OS input. Click in an app goes Home,
+on the face opens the launcher, and in the launcher selects the focused app. Hold reaches the power menu when
+untaken; this is its physical route to that menu.
 
 **The lights** belong to the OS: a light round the ring at the knob's place (a gauge from 8 o'clock over the top to
 4 o'clock), the gauge filled when the turn drives a value (a finger changing a toolkit control or scrolling a list
@@ -1356,14 +1365,15 @@ The real network in scenario runs (the HTTPS client is played by the scenario's 
 network client is played by its host extension, `tools/host/src/host_ext.h`; `bin/figos sim --net` builds esp_http_client over libcurl for the
 interactive simulator), audio out/in (sounds are logged), the
 board's real speed (the cost model estimates it: one scale for the Mac's drawing time, fitted to four board measurements with about 27 % error: design/os/performance.md, "The cost model"), other device
-profiles than 466 × 466 round and 240 × 240 round (the CrowPanel). docs/known-issues.md lists the rest.
+profiles than 466 × 466, 390 × 390 (T-Encoder Pro) and 240 × 240 round (CrowPanel). docs/known-issues.md lists the rest.
 
 ## The board
 
 ```bash
 . ~/esp/esp-idf/export.sh && idf.py build    # ESP-IDF 5.5.2; the project is this repository (main/ registers the apps)
 FIGOS_BOARD=crowpanel-1.28 idf.py -B build-crowpanel build   # the Elecrow CrowPanel 1.28 (its own sdkconfig, 16 MB layout)
-bin/figos-board flash                        # build and flash for the board on USB (told apart by its flash size; --board ID)
+FIGOS_BOARD=t-encoder-pro idf.py -B build-t-encoder-pro build # experimental LILYGO target
+bin/figos-board flash --board t-encoder-pro   # 16 MB also fits CrowPanel: always name either model explicitly
 bin/figos-board wifi                         # the board joins a network (Improv over USB; the password is asked, not shown)
 bin/figos-board shot out.png                 # what was sent to the panel as a PNG (--fb: a frame drawn for it)
 ```

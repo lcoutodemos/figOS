@@ -99,6 +99,9 @@ bool board_touch(int *x, int *y)
 // the 240 build's default device is the CrowPanel (its profile says the same: --profile crowpanel-1.28.json)
 uint32_t host_caps = BOARD_CAP_TOUCH | BOARD_CAP_KNOB | BOARD_CAP_LEDS | BOARD_CAP_BOTTOM;
 int host_led_n = 5;
+#elif FIG_W == 390
+uint32_t host_caps = BOARD_CAP_TOUCH | BOARD_CAP_KNOB | BOARD_CAP_EMISSIVE;
+int host_led_n;
 #else
 uint32_t host_caps = BOARD_CAP_TOUCH | BOARD_CAP_TOP | BOARD_CAP_BOTTOM | BOARD_CAP_IMU | BOARD_CAP_SPEAKER | BOARD_CAP_MIC |
                      BOARD_CAP_BATTERY | BOARD_CAP_POWER_OFF | BOARD_CAP_TE | BOARD_CAP_EMISSIVE;
@@ -106,7 +109,14 @@ int host_led_n;
 #endif
 uint8_t host_leds[3 * 16];
 uint32_t board_caps(void) { return host_caps; }
-const char *board_name(void) { return host_caps & BOARD_CAP_KNOB ? "Elecrow CrowPanel 1.28\" Rotary Display" : "Waveshare ESP32-S3 Touch AMOLED 1.75\""; }
+const char *board_name(void)
+{
+#if FIG_W == 390
+    return "LILYGO T-Encoder Pro";
+#else
+    return host_caps & BOARD_CAP_KNOB ? "Elecrow CrowPanel 1.28\" Rotary Display" : "Waveshare ESP32-S3 Touch AMOLED 1.75\"";
+#endif
+}
 int board_knob_take(void) { int n = host_in.knob; host_in.knob = 0; return n; }
 bool board_knob_pressed(void) { return host_in.knob_down; }
 int board_led_count(void) { return host_caps & BOARD_CAP_LEDS ? host_led_n : 0; }
@@ -118,7 +128,7 @@ void board_leds(const uint8_t *rgb, int n)
 void board_lcd_sync(void) {}
 // the CrowPanel's knob press is its top button (the OS's input map: design/os/multi-size.md D2)
 bool board_top(void) { return host_in.top || host_in.knob_down; }
-bool board_bottom(void) { return host_in.bottom; }
+bool board_bottom(void) { return (host_caps & BOARD_CAP_BOTTOM) && host_in.bottom; }
 bool board_accel(float *ax, float *ay, float *az) { *ax = host_in.ax; *ay = host_in.ay; *az = host_in.az; return true; }
 // the IMU service's sensor (core/imu.c): the chip's axes, from the screen-axis readings the scenarios give (accel /
 // tilt / shake), through the inverse of imu.c's own mapping: the simulator goes through the board's mapping and

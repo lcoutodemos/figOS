@@ -2,7 +2,7 @@
 
 <p align="center">
 An open-source operating system for ESP32-S3 devices with a round touchscreen.<br>
-It runs on two boards, and the whole OS also runs in a simulator on your computer.
+It runs on two boards, with experimental LILYGO T-Encoder Pro support, and the whole OS also runs in a simulator on your computer.
 </p>
 
 <p align="center">
@@ -91,7 +91,8 @@ bin/figos sim                 # the whole firmware in a window: the mouse is the
 bin/figos sim tiles tour      # or a scripted run, headless: shots, a contact sheet, a GIF, the frame budgets
 ```
 
-Add `--profile crowpanel-1.28` to run it at the CrowPanel's 240 × 240. On Windows, run the same commands as
+Add `--profile crowpanel-1.28` for 240 × 240, or `--profile t-encoder-pro` for the T-Encoder's 390 × 390
+AMOLED and clickable rotary crown. On Windows, run the same commands as
 `bin\figos …`. Linux builds, but it is mostly untested.
 
 ## Connect device apps to your computer over Wi-Fi
@@ -107,7 +108,7 @@ service, no account and no phone app.
 
 The protocol is in [link/SPEC.md](link/SPEC.md), with host libraries for Node and Python in [link/](link/).
 
-## Two boards
+## Boards
 
 <table>
 <tr>
@@ -122,12 +123,17 @@ The protocol is in [link/SPEC.md](link/SPEC.md), with host libraries for Node an
 </tr>
 </table>
 
-Both boards use an ESP32-S3 with 8 MB of PSRAM. Neither has a real-time clock or a vibration motor. The facts for each
+**Experimental third target:** [LILYGO T-Encoder Pro](docs/t-encoder-pro.md), a 390 × 390 AMOLED with touch,
+16 MB flash, 8 MB PSRAM and a rotary crown (turn, click and hold). Firmware support is not yet verified on hardware;
+its buzzer and vibration are not enabled.
+
+The two boards above use an ESP32-S3 with 8 MB of PSRAM. Neither has a real-time clock or a vibration motor. The facts for each
 board are in `tools/figos/profiles/`. To install figOS on one, with ESP-IDF 5.5.2:
 
 ```bash
 bin/figos doctor --board      # checks ESP-IDF
-bin/figos-board flash         # builds for the board on USB (told apart by its flash size) and flashes it
+bin/figos-board flash         # auto-selects the 32 MB Waveshare; 16 MB needs --board
+bin/figos-board flash --board t-encoder-pro  # or --board crowpanel-1.28
 bin/figos-board wifi          # joins a Wi-Fi network over the same cable
 ```
 

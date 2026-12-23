@@ -23,7 +23,7 @@
   <section class="steps">
     <header>
       <h1>Install figOS</h1>
-      <p>For the Waveshare ESP32-S3-Touch-AMOLED-1.75C with 32 MB of flash. Developer preview.</p>
+      <p>For Waveshare 1.75C, CrowPanel 1.28 and LILYGO T-Encoder Pro. Developer preview; T-Encoder hardware support is experimental.</p>
       <p id="browser" class="note warn" hidden>This page needs Web Serial: Chrome or Edge on a computer. Phones, Safari and Firefox don't have it. Use the <a href="#cli">command line</a>.</p>
     </header>
 
@@ -45,6 +45,14 @@
       <li id="s-board" class="off">
         <h2>Board</h2>
         <p>Connect it with a USB data cable and turn it on.</p>
+        <label>Board model (required for 16 MB boards)
+          <select id="board-model">
+            <option value="">Detect by flash size (32 MB only)</option>
+            <option value="waveshare-amoled-1.75c">Waveshare 1.75C</option>
+            <option value="crowpanel-1.28">Elecrow CrowPanel 1.28</option>
+            <option value="t-encoder-pro">LILYGO T-Encoder Pro</option>
+          </select>
+        </label>
         <button id="connect" class="button" disabled>Connect</button>
         <dl id="board-facts" hidden>
           <dt>Chip</dt><dd id="b-chip"></dd>

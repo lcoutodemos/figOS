@@ -280,7 +280,7 @@ def needed_mb(flasher_args):
     return int(m.group(1)) if m else None
 
 
-# ----- which board: the supported profiles (tools/figos/profiles), told apart by their flash chip -----
+# ----- which board: supported profiles (flash size is not a unique hardware identifier) -----
 DEFAULT_BOARD = 'waveshare-amoled-1.75c'
 PROFILES = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'figos', 'profiles')
 
@@ -299,7 +299,7 @@ def board_name(bid):
 
 
 def board_for_mb(mb):
-    """The supported board with a flash chip of mb MB (the 1.75C has 32, the CrowPanel 16), None when none or several do."""
+    """The only supported board with this flash size, or None when absent or ambiguous."""
     hits = [b for b, j in supported_boards().items() if j['soc'].get('flash_mb') == mb]
     return hits[0] if len(hits) == 1 else None
 
@@ -307,6 +307,15 @@ def board_for_mb(mb):
 def board_build_dir(project, bid):
     """The default board builds in PROJECT/build; another in its own (build-crowpanel: its own sdkconfig, CMakeLists.txt)."""
     return os.path.join(project, 'build' if bid in (None, DEFAULT_BOARD) else 'build-' + re.sub(r'-[\d.]+$', '', bid))
+
+def verify_build_board(build, bid):
+    """Same-size builds aren't interchangeable. Legacy targets may predate the build identity file."""
+    stamp = os.path.join(build, 'figos-board.txt')
+    if os.path.isfile(stamp):
+        actual = open(stamp, encoding='utf-8').read().strip()
+        if actual != bid: raise BoardError(f'build is for {actual}, not {bid}; use a separate build folder. Nothing was written.')
+    elif bid == 't-encoder-pro':
+        raise BoardError('T-Encoder build has no board identity; reconfigure and build it first. Nothing was written.')
 
 
 def project_has_boards(project):
@@ -320,12 +329,13 @@ def flash_refusal(have, need):
     size checks still apply. A chip bigger than the build is refused too when it is another supported board's (a
     CrowPanel build on the 1.75C): the firmware would boot and drive pins that board doesn't have."""
     if have is None or need is None or have == need: return None
-    there, built = board_for_mb(have), board_for_mb(need)
-    if have > need and not (there and built and there != built): return None
+    there = board_for_mb(have)
+    built = ' / '.join(j['name'] for j in supported_boards().values() if j['soc'].get('flash_mb') == need)
+    if have > need and not (there and built): return None
     if have < need:
         why = f'this firmware needs {need} MB of flash and this board has {have:g} MB. Its partitions end past the chip, so it would not boot'
     else:
-        why = f'this firmware is for the {board_name(built)} and this board, with {have:g} MB of flash, is the {board_name(there)}'
+        why = f'this firmware is for the {built} and this board, with {have:g} MB of flash, is the {board_name(there)}'
     hint = f' (bin/figos-board flash finds the board itself; --board {there} names it)' if there else ''
     names = ', '.join(f'{j["name"]} ({j["soc"]["flash_mb"]} MB)' for j in supported_boards().values())
     return f'refused: {why}{hint}. figOS supports {names}: tools/figos/profiles. Nothing was written.'

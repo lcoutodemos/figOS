@@ -16,6 +16,7 @@ project's apps/ and figOS's apps/.
         --ppi N: the Mac display's real pixels per inch, so the window shows the glass at its true diameter (or
         FIGOS_SIM_PPI, or ~/.figos/sim/display.json {"ppi": N}); --finger: the mouse as a fingertip; --pace: the window
         at the board's cadence.
+        (--profile t-encoder-pro: 390 x 390 AMOLED and crown in build-390/; experimental hardware support)
         (--profile crowpanel-1.28: built at 240 x 240 in build-240/, every screen through the 466 reference transform;
         scenario and dev coordinates stay in the 466 space)
         APP and a SCENARIO (a .scn file, or the name of one in APP/scenarios): run it headless on the fake clock and

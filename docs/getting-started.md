@@ -92,11 +92,14 @@ speed.
 ```bash
 bin/figos sim                           # the whole firmware in a window (Waveshare, 466 × 466)
 bin/figos sim --profile crowpanel-1.28  # the CrowPanel build (240 × 240, the knob and the LEDs)
+bin/figos sim --profile t-encoder-pro  # experimental LILYGO build (390 × 390 AMOLED, touch and crown)
 bin/figos sim timer tour                # one app's scripted run, headless
 ```
 
 In the window the mouse is the finger, Up and Down are the two buttons, P takes a screenshot, R records, and Esc quits.
-In the CrowPanel build the mouse wheel or `[` and `]` turn the knob, and `\` or Enter presses it.
+In the CrowPanel and T-Encoder builds the mouse wheel or `[` and `]` turn the knob, and `\` or Enter presses it.
+The T-Encoder has no separate bottom button: its crown goes Home, then opens the launcher, then selects the focused app.
+Hold it for an app action, or longer for the power menu when the app doesn't take the hold.
 
 A scripted run prints the paths of everything it wrote: the shots, a contact sheet, films, a GIF and an MP4, and the
 cost model's report (`report.json`). Open `contact.png` to see every shot on one sheet.
@@ -113,8 +116,10 @@ bin/figos dev quit
 ## 4. Flash a board
 
 Plug the board in over USB-C. `bin/figos-board flash` builds the firmware and flashes it. It reads the chip's flash
-size first (32 MB is the Waveshare 1.75C, 16 MB the CrowPanel), builds for that board in its own folder (`build/` or
-`build-crowpanel/`), and refuses to write a build made for the other board or a chip too small for it. It exits
+size first (32 MB selects the Waveshare 1.75C). **16 MB is ambiguous:** pass `--board crowpanel-1.28` or
+`--board t-encoder-pro`; without a model it refuses before building or writing. Builds have separate folders
+(`build/`, `build-crowpanel/`, `build-t-encoder-pro/`). The tools refuse a chip too small for the image, but
+cannot electronically distinguish the two 16 MB boards: choose the model on your desk. It exits
 nonzero on any failure. No button needs to be held.
 
 Flashing figOS replaces the board's factory firmware. The first time, `flash` prints the chip, its flash size, the board
@@ -157,6 +162,20 @@ the dot.
 
 On the CrowPanel the knob's press is home, the knob's turn scrolls and sets values, and the BOOT button on the back is
 the bottom button (the launcher; held, the power menu).
+
+### LILYGO T-Encoder Pro (experimental)
+
+```powershell
+bin\figos-board flash --board t-encoder-pro
+# Or build by hand in an ESP-IDF environment:
+$env:FIGOS_BOARD = "t-encoder-pro"
+idf.py -B build-t-encoder-pro build
+```
+
+In a POSIX shell: `FIGOS_BOARD=t-encoder-pro idf.py -B build-t-encoder-pro build`.
+The click is GPIO0/BOOT, not a second bottom button. Turn to scroll or change values; click for Home/launcher/select.
+Both original and replacement panel/touch variants are targeted, but physical bring-up is unverified.
+See [T-Encoder support, gaps and verification](t-encoder-pro.md) before flashing.
 
 ### Without a build
 
@@ -214,7 +233,7 @@ joined it. The device keeps up to four networks.
 
 ## 6. The time
 
-Neither board has a real-time clock, so the device does not know the time after it powers on. Until it does, the
+None of the supported targets uses a real-time clock, so the device does not know the time after it powers on. Until it does, the
 watch face and the clock say "Time not set". It gets the time in three ways:
 
 - **Wi-Fi:** from SNTP (`pool.ntp.org`, `time.apple.com`) once the device is on a network.

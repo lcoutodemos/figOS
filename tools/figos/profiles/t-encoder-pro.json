@@ -1,0 +1,46 @@
+{
+  "id": "t-encoder-pro",
+  "name": "LILYGO T-Encoder Pro",
+  "supported": true,
+  "status": "experimental: firmware and 390 px simulator; hardware bring-up not yet verified (docs/t-encoder-pro.md)",
+  "sources": [
+    "https://github.com/Xinyuan-LilyGO/T-Encoder-Pro",
+    "https://lilygo.cc/en-us/products/t-encoder-pro"
+  ],
+  "verified": {
+    "hardware": "not verified on a physical board; pins and protocols from LILYGO's pin_config.h and SensorLib",
+    "panel": "not verified: SH8601/CHSC5816 original and CO5300/CST816 replacement, selected by touch address",
+    "knob": "not verified: PCNT on GPIO1/2, GPIO0 active-low press; two edges per step per vendor encoder example; knob.cpd and knob.dir override",
+    "wake": "not verified: touch INT, encoder A/B and click wake sources"
+  },
+  "soc": { "chip": "ESP32-S3R8", "cpu_mhz": 240, "cores": 2, "internal_ram_kb": 512, "psram_mb": 8, "flash_mb": 16 },
+  "display": {
+    "width": 390, "height": 390, "shape": "round", "corner_px": 0,
+    "panel": "SH8601 AMOLED (original), CO5300 AMOLED (replacement)",
+    "bus": "QSPI 40 MHz", "color": "RGB565 on the wire, RGB888 frame in PSRAM",
+    "px_per_dp": 1.67382, "glass_mm": 30.5, "sim_display_ppi": 325,
+    "glass_note": "1.2-inch active diameter estimate, not measured; vendor README also says 2.04 inches inconsistently",
+    "pins": { "sclk": 12, "data0": 11, "data1": 13, "data2": 7, "data3": 14, "cs": 10, "rst": 4, "enable": 3 },
+    "te": false
+  },
+  "inputs": {
+    "touch": "CHSC5816 at 0x2E or CST816 at 0x15, I2C SDA 5 SCL 6, INT 9, RST 8",
+    "buttons": ["knob-press / BOOT (GPIO0)", "RESET (not an OS input)"],
+    "rotary": { "pins": { "a": 1, "b": 2, "press": 0 }, "counts_per_detent": 2, "detents_per_turn": null },
+    "crown": null
+  },
+  "caps": ["touch", "knob", "emissive"],
+  "sensors": [],
+  "audio": { "speaker": null, "mics": null, "buzzer_gpio": 17, "note": "buzzer and vibration feedback not implemented" },
+  "cost": {
+    "width": 390, "height": 390, "shape": "round", "send_ns_per_px": 100,
+    "send_note": "uncalibrated: 16 bits at 40 MHz QSPI; excludes transaction and conversion costs",
+    "draw_scale": 210, "refresh_ms": 0, "motion_fps": 25, "overhead_ms": 0.5,
+    "frame_budget_ms": 33.3, "stall_ms": 100, "slow_share": 0.10,
+    "alpha_screen_share": 0.5, "alpha_frames": 15, "idle_px_per_s": 252000,
+    "app_internal_heap_kb": 16, "app_psram_heap_kb": 2048, "app_static_kb": 8,
+    "internal_free_kb": 30, "psram_free_kb": 4270, "dma_largest_kb": 28,
+    "memory_note": "Waveshare ESP32-S3R8 estimates; measure after boot with Wi-Fi on this board",
+    "calibrated": false
+  }
+}

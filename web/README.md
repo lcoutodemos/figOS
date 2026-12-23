@@ -16,6 +16,11 @@ The page reads `releases/latest/manifest.json` from its own site, or `?manifest=
 
 An update needs the board's partition table to equal the release's. A board on an older layout is told to use `bin/figos-board migrate`, which keeps its data. A wrong chip or a flash smaller than the release needs is refused before anything is written. The page never writes the merged image: it would cover `nvs` at 0x9000.
 
+For 16 MB boards, select **Elecrow CrowPanel 1.28** or **LILYGO T-Encoder Pro** before connecting, and open the
+matching board's release. Their flash sizes and partition layouts are identical; neither identifies the hardware.
+The selection is the user's assertion, not an electronic model check. Changing it disconnects and requires reconnecting.
+T-Encoder support is experimental; see [bring-up notes](../docs/t-encoder-pro.md).
+
 Tested browsers: none against a board yet. Web Serial exists in Chrome and Edge on macOS, Linux and Windows. It doesn't exist in Safari, Firefox or on phones.
 
 ## Without a browser

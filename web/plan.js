@@ -1,8 +1,9 @@
 // The web flasher's decisions, with no browser in them (tested by test/plan.test.mjs): is a manifest sound, what is on
 // the board, which installs are open to it, and what each writes.
 
-// figOS's supported boards, told apart by their flash size (tools/figos/profiles; tools/board/boards.py flash_refusal)
-const BOARDS = { 16: "Elecrow CrowPanel 1.28", 32: "Waveshare ESP32-S3-Touch-AMOLED-1.75C" };
+// Flash size alone cannot distinguish the two 16 MB boards.
+const BOARDS = { 16: "Elecrow CrowPanel 1.28 / LILYGO T-Encoder Pro", 32: "Waveshare ESP32-S3-Touch-AMOLED-1.75C" };
+const BOARD_FLASH = { "waveshare-amoled-1.75c": 32, "crowpanel-1.28": 16, "t-encoder-pro": 16 };
 
 const sameLayout = (a, b) => a.length === b.length && a.every((p, i) => p.label === b[i].label && p.offset === b[i].offset && p.size === b[i].size);
 
@@ -23,6 +24,7 @@ export function manifestProblems(m) {
   if (!m || m.schema !== 1) return ["this is not a figOS release manifest (schema 1)"];
   if (m.product !== "figOS" || !m.version) bad.push("no product or version");
   if (m.board?.chip !== "ESP32-S3" || !BOARDS[m.board?.flash_mb]) bad.push("no supported board (its chip and flash size)");
+  if (m.board?.id && BOARD_FLASH[m.board.id] !== m.board.flash_mb) bad.push("board id doesn't match its flash size");
   if (!Array.isArray(m.images) || !m.images.length) return [...bad, "no images"];
   if (!Array.isArray(m.partitions) || !Array.isArray(m.kept_on_update)) return [...bad, "no partition table"];
   // each image on its own first: the checks between images below rely on these
@@ -85,7 +87,7 @@ export function parseTable(bytes) {
 }
 
 /** What's on the board, and which of the three installs it can have. flashMb null: the chip didn't say. */
-export function assess(m, { chip, flashMb, table }) {
+export function assess(m, { chip, flashMb, table, boardId = null }) {
   if (!/ESP32-S3/i.test(chip ?? "")) return { state: "wrong-chip", refuse: `This is ${chip || "an unknown chip"}, not an ESP32-S3. Nothing was written.` };
   if (flashMb !== null && flashMb < m.board.flash_mb)
     return { state: "small-flash", refuse: `figOS needs ${m.board.flash_mb} MB of flash; this board has ${flashMb} MB. Nothing was written.` };
@@ -93,6 +95,10 @@ export function assess(m, { chip, flashMb, table }) {
   const there = BOARDS[flashMb], built = BOARDS[m.board.flash_mb];
   if (flashMb !== null && flashMb > m.board.flash_mb && there && built && there !== built)
     return { state: "other-board", refuse: `This release is for the ${built}, and this board, with ${flashMb} MB of flash, is the ${there}. Use the ${there}'s release. Nothing was written.` };
+  if (flashMb === 16 && !boardId)
+    return { state: "choose-board", refuse: "16 MB cannot distinguish a CrowPanel from a T-Encoder Pro. Choose the board model and reconnect. Nothing was written." };
+  if (boardId && (BOARD_FLASH[boardId] !== flashMb || m.board.id !== boardId))
+    return { state: "other-board", refuse: "The selected board model doesn't match this release or flash size. Open that board's release. Nothing was written." };
   const figos = table.some((p) => p.label === "figstore");
   const same = figos && sameLayout(table, m.partitions);
   const state = same ? "figos" : figos ? "figos-old-layout" : "other";

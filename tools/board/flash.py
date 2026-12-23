@@ -127,8 +127,7 @@ def main():
     py = boards.which('python', env) or PY
     if not idf_py: leave(1, 'ESP-IDF\'s environment has no idf.py: bin/figos doctor says what\'s wrong')
     esptool = [py, '-m', 'esptool', '--chip', 'esp32s3']
-    # The board: FIGOS_BOARD (figos-board --board), else the one on USB, told apart by its flash chip (the 1.75C's 32 MB,
-    # the CrowPanel's 16 MB), read once here and restarted; a project without boards builds its own
+    # FIGOS_BOARD (figos-board --board), else a unique flash-size match. CrowPanel and T-Encoder share 16 MB.
     board = os.environ.get('FIGOS_BOARD')
     if board and board not in boards.supported_boards():
         leave(1, f'FIGOS_BOARD {board}: no such board ({", ".join(boards.supported_boards())})')
@@ -138,8 +137,11 @@ def main():
         mb = boards.detected_mb(log_to('flash-id.log', r)) if r.returncode == 0 else None
         board = boards.board_for_mb(mb)
         if board: print(f'the board: {boards.board_name(board)} ({mb:g} MB of flash)', flush=True)
-        elif mb: leave(1, f'a board with {mb:g} MB of flash is none figOS supports: --board ID names one ({", ".join(boards.supported_boards())})')
-        else: print('  flash: the board couldn\'t be told from its chip: building for the default one', flush=True)
+        elif mb:
+            matches = [bid for bid, p in boards.supported_boards().items() if p['soc'].get('flash_mb') == mb]
+            if matches: leave(1, f'{mb:g} MB is ambiguous: choose --board ID ({", ".join(matches)}). Nothing was written.')
+            leave(1, f'a board with {mb:g} MB of flash is none figOS supports: --board ID names one ({", ".join(boards.supported_boards())})')
+        else: leave(1, 'flash size could not be read: choose --board ID explicitly. Nothing was written.')
     if board: env['FIGOS_BOARD'] = board
     # FIGOS_IDF_BUILD_DIR: absolute, or relative to the project (idf.py runs there), made absolute once for every use
     # below; else each board its own (build, build-crowpanel-1.28)
@@ -154,6 +156,9 @@ def main():
         if re.search(r' error|error:|FAILED|fatal|Project build complete', l): print(l)
     if r.returncode or not os.path.isfile(os.path.join(B, 'flash_args')):
         leave(1, 'the build failed: nothing flashed (an older build is never written)')
+    if board:
+        try: boards.verify_build_board(B, board)
+        except boards.BoardError as e: leave(1, str(e))
     # Flashed through the USB-JTAG unit's own reset first (--before usb_reset: it reaches a board whose firmware crashes
     # or loops at boot, with no button held), then the classic DTR/RTS reset, a few rounds each: download mode by hand is
     # the last resort, not the way (design/os/foundation.md, "Recovering a board over USB"). The chip's size is read

@@ -49,8 +49,16 @@ ok(boards.detected_mb('Detected flash size: Unknown') is None, 'an unknown size'
 ok(boards.needed_mb({'flash_settings': {'flash_size': '32MB'}}) == 32, 'size needed')
 ok(boards.flash_refusal(16, 32) and not boards.flash_refusal(32, 32) and not boards.flash_refusal(None, 32), 'refusal')
 ok(boards.flash_refusal(32, 16) and 'CrowPanel' in boards.flash_refusal(32, 16) and not boards.flash_refusal(64, 32), 'another board\'s firmware refused')
-ok(boards.board_for_mb(16) == 'crowpanel-1.28' and boards.board_for_mb(32) == 'waveshare-amoled-1.75c' and boards.board_for_mb(4) is None, 'boards by flash size')
+ok(boards.board_for_mb(16) is None and boards.board_for_mb(32) == 'waveshare-amoled-1.75c' and boards.board_for_mb(4) is None, '16 MB cannot distinguish CrowPanel and T-Encoder')
 ok(boards.board_build_dir('p', 'crowpanel-1.28') == os.path.join('p', 'build-crowpanel') and boards.board_build_dir('p', None) == os.path.join('p', 'build'), 'build folders')
+with tempfile.TemporaryDirectory() as t:
+    for stamped in (None, 'crowpanel-1.28', 't-encoder-pro'):
+        if stamped: open(os.path.join(t, 'figos-board.txt'), 'w').write(stamped + '\n')
+        try:
+            boards.verify_build_board(t, 't-encoder-pro')
+            ok(stamped == 't-encoder-pro', 'only a matching T-Encoder build identity is accepted')
+        except boards.BoardError:
+            ok(stamped != 't-encoder-pro', 'missing or same-size wrong board build is refused')
 
 
 # ----- flash.py, against a fake ESP-IDF -----
@@ -60,7 +68,8 @@ if os.path.basename(sys.argv[0]).startswith('idf'):
     if os.environ.get('FAKE_BUILD_FAILS'): print('error: nope'); sys.exit(1)
     b = a[a.index('-B') + 1] if '-B' in a else 'build'          # (idf.py -B DIR: relative to its own cwd, the project)
     os.makedirs(b, exist_ok=True)
-    mb = '16MB' if os.environ.get('FIGOS_BOARD') == 'crowpanel-1.28' else '32MB'   # (CMakeLists.txt: the board's sdkconfig)
+    open(os.path.join(b, 'figos-board.txt'), 'w').write(os.environ.get('FAKE_BOARD_STAMP', os.environ.get('FIGOS_BOARD', 'waveshare-amoled-1.75c')) + '\n')
+    mb = '16MB' if os.environ.get('FIGOS_BOARD') in ('crowpanel-1.28', 't-encoder-pro') else '32MB'
     open(os.path.join(b, 'flash_args'), 'w').write(f'--flash_size {mb} 0x0 b.bin\n')
     json.dump({'flash_settings': {'flash_size': mb}}, open(os.path.join(b, 'flasher_args.json'), 'w'))
     print('Project build complete'); sys.exit(0)
@@ -123,8 +132,14 @@ with tempfile.TemporaryDirectory() as t:
     # the board told apart by its chip, for a project that has boards (figOS: FIGOS_BOARD in its CMakeLists.txt)
     open(f'{t}/proj/CMakeLists.txt', 'w').write('if(NOT FIGOS_BOARD AND DEFINED ENV{FIGOS_BOARD})\n')
     rc, out, calls = flash(t, FAKE_MB='16')
-    ok(rc == 0 and 'CrowPanel' in out and os.path.isfile(f'{t}/proj/build-crowpanel/flash_args') and calls.count('flash_id') == 2
-       and 'write_flash' in calls, f'a 16 MB board is the CrowPanel: its own build, flashed: {rc} {out}')
+    ok(rc == 1 and 'ambiguous' in out and 't-encoder-pro' in out and 'write_flash' not in calls
+       and not os.path.isfile(f'{t}/proj/build-crowpanel/flash_args'), f'16 MB requires an explicit model before building or writing: {rc} {out}')
+    for model, folder in (('crowpanel-1.28', 'build-crowpanel'), ('t-encoder-pro', 'build-t-encoder-pro')):
+        rc, out, calls = flash(t, FAKE_MB='16', FIGOS_BOARD=model)
+        ok(rc == 0 and os.path.isfile(f'{t}/proj/{folder}/flash_args') and 'write_flash' in calls,
+           f'explicit {model} builds in its own folder and flashes: {rc} {out}')
+    rc, out, calls = flash(t, FAKE_MB='16', FIGOS_BOARD='t-encoder-pro', FAKE_BOARD_STAMP='crowpanel-1.28')
+    ok(rc == 1 and 'build is for crowpanel-1.28' in out and 'write_flash' not in calls, 'same-size wrong build identity never flashes')
     rc, out, calls = flash(t)
     ok(rc == 0 and '1.75C' in out and 'write_flash' in calls, f'a 32 MB board is the 1.75C: {rc} {out}')
     rc, out, calls = flash(t, FIGOS_BOARD='crowpanel-1.28')
@@ -255,10 +270,13 @@ for f in sorted(n for n in os.listdir(pdir) if n.endswith('.json')):
     ok(isinstance(j.get('supported'), bool), f'{f}: says whether it is supported')
     if not j['supported']: ok(j['status'].startswith('unsupported'), f'{f}: labelled unsupported')
 sup = [p for p in profs.values() if p['supported']]
-ok(sorted(p['id'] for p in sup) == ['crowpanel-1.28', 'waveshare-amoled-1.75c'], 'two supported boards: the 1.75C and the CrowPanel')
+ok(sorted(p['id'] for p in sup) == ['crowpanel-1.28', 't-encoder-pro', 'waveshare-amoled-1.75c'], 'supported firmware targets')
 p = profs['waveshare-amoled-1.75c']
 c = profs['crowpanel-1.28']
 ok(c['soc']['flash_mb'] == 16 and 'knob' in c['caps'] and 'leds' in c['caps'] and 'imu' not in c['caps'], 'the CrowPanel: 16 MB, a knob and LEDs, no IMU')
+t = profs['t-encoder-pro']
+ok(t['display']['width'] == 390 and t['soc']['flash_mb'] == 16 and set(t['caps']) == {'touch', 'knob', 'emissive'},
+   'T-Encoder: 390 px AMOLED, a knob, no second button or fabricated peripherals')
 ok(p['soc']['flash_mb'] == 32 and not any('RTC' in s for s in p['sensors']) and p['rtc']['present'] is False, 'the 1.75C: 32 MB, no RTC')
 ok(set(p['unverified']) == {'speaker', 'charging', 'touch_edges'}, 'what is unverified is listed')
 

@@ -2,27 +2,39 @@
 # Build: . ~/esp/esp-idf/export.sh && idf.py build (flash: bin/figos-board flash).
 cmake_minimum_required(VERSION 3.16)
 set(EXTRA_COMPONENT_DIRS ${CMAKE_CURRENT_LIST_DIR}/apps)
-# The board (design/os/multi-size.md section 3.1): the Waveshare 1.75C by default; -DFIGOS_BOARD=crowpanel-1.28 (or the
-# environment's FIGOS_BOARD) builds for the Elecrow CrowPanel 1.28" rotary display, in its own build folder with its
-# own sdkconfig (bin/figos-board --board crowpanel-1.28 does both).
+# The Waveshare 1.75C by default; FIGOS_BOARD selects crowpanel-1.28 or t-encoder-pro with its own sdkconfig.
+# Alternate boards need separate build folders (bin/figos-board --board ID handles both).
 if(NOT FIGOS_BOARD AND DEFINED ENV{FIGOS_BOARD})
   set(FIGOS_BOARD $ENV{FIGOS_BOARD})
 endif()
 if(NOT FIGOS_BOARD)
   set(FIGOS_BOARD waveshare-amoled-1.75c)
 endif()
-if(FIGOS_BOARD STREQUAL "crowpanel-1.28")
-  set(SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_LIST_DIR}/sdkconfig.defaults;${CMAKE_CURRENT_LIST_DIR}/sdkconfig.defaults.crowpanel-1.28")
+if(FIGOS_BOARD STREQUAL "crowpanel-1.28" OR FIGOS_BOARD STREQUAL "t-encoder-pro")
+  set(SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_LIST_DIR}/sdkconfig.defaults;${CMAKE_CURRENT_LIST_DIR}/sdkconfig.defaults.${FIGOS_BOARD}")
   set(SDKCONFIG "${CMAKE_BINARY_DIR}/sdkconfig")
 elseif(NOT FIGOS_BOARD STREQUAL "waveshare-amoled-1.75c")
-  message(FATAL_ERROR "FIGOS_BOARD ${FIGOS_BOARD}: no such board (waveshare-amoled-1.75c, crowpanel-1.28)")
+  message(FATAL_ERROR "FIGOS_BOARD ${FIGOS_BOARD}: no such board (waveshare-amoled-1.75c, crowpanel-1.28, t-encoder-pro)")
 endif()
+set(figos_board_file "${CMAKE_BINARY_DIR}/figos-board.txt")
+if(EXISTS "${figos_board_file}")
+  file(READ "${figos_board_file}" figos_previous_board)
+  string(STRIP "${figos_previous_board}" figos_previous_board)
+  if(NOT figos_previous_board STREQUAL FIGOS_BOARD)
+    message(FATAL_ERROR "This build folder belongs to ${figos_previous_board}; use a separate build folder for ${FIGOS_BOARD}")
+  endif()
+endif()
+file(GENERATE OUTPUT "${figos_board_file}" CONTENT "${FIGOS_BOARD}\n")
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 idf_build_set_property(FIGOS_BOARD ${FIGOS_BOARD})
 if(FIGOS_BOARD STREQUAL "crowpanel-1.28")
   idf_build_set_property(COMPILE_DEFINITIONS "FIG_W=240" APPEND)
   idf_build_set_property(COMPILE_DEFINITIONS "FIG_H=240" APPEND)
   idf_build_set_property(COMPILE_DEFINITIONS "FIG_BOARD_CROWPANEL=1" APPEND)
+elseif(FIGOS_BOARD STREQUAL "t-encoder-pro")
+  idf_build_set_property(COMPILE_DEFINITIONS "FIG_W=390" APPEND)
+  idf_build_set_property(COMPILE_DEFINITIONS "FIG_H=390" APPEND)
+  idf_build_set_property(COMPILE_DEFINITIONS "FIG_BOARD_T_ENCODER_PRO=1" APPEND)
 endif()
 # The version in the app description (what esp_app_get_description, About and `version` show): core/fig_version.h's
 # number, then the commit. Worked out when CMake runs, so a commit reconfigures; -dirty is as of that run.

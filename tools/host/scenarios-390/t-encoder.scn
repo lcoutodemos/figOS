@@ -1,0 +1,62 @@
+# T-Encoder input contract. Run with the whole firmware and --profile t-encoder-pro.
+wait 1
+open playground
+wait 1
+expect app playground
+console playground disc
+wait 1
+expect text 62
+shot slider
+knob +3 0.6
+wait 1
+expect text 75
+shot slider-turned
+knob -2 0.4
+wait 1
+expect text 65
+button bottom press
+wait 1
+expect app playground
+expect text 65
+
+# The click is Home, not an app action or a second BOOT button.
+knob press
+wait 1
+expect screen face
+shot home
+knob press
+wait 1
+expect screen apps
+knob +1
+wait 1
+shot launcher-focus
+knob press
+wait 1
+expect app timer
+shot opened
+
+# No app hold on the home screen: a long click opens the power menu.
+home
+wait 1
+knob hold 1.1
+wait 1
+expect text Restart
+expect text Lock
+shot power
+knob press
+wait 1
+expect no-text Restart
+
+# A turn or click while asleep only wakes, leaving Home on top.
+console lock
+wait 1
+knob +1
+wait 1
+expect screen face
+shot turn-wakes
+console lock
+wait 1
+knob press
+wait 1
+expect screen face
+shot click-wakes
