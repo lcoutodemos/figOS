@@ -9,6 +9,7 @@ covers the settings partition), flash_args, manifest.json (offsets, sizes, hashe
 NOTICES.txt and SHA256SUMS; the ELF and map go beside it, in figos-VERSION-BOARD-debug/ (they name the build machine's paths). --tag: fails unless it's v + core/fig_version.h's version. --board: the device profile the
 build is for (tools/figos/profiles/ID.json; the Waveshare 1.75C by default), named in manifest.json."""
 import argparse, glob, hashlib, json, os, re, shutil, struct, sys
+import boards
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BOARD = 'waveshare-amoled-1.75c'
@@ -52,22 +53,24 @@ def image(name, path, data, offset):
 def notices():
     head = ['figOS binary notices', '', 'This firmware contains the third-party software below. Licences not in the figOS',
             'repository are copied here from the components the build used.', '']
-    readme = open(os.path.join(ROOT, 'README.md')).read()
+    readme = open(os.path.join(ROOT, 'README.md'), encoding='utf-8').read()
     m = re.search(r'^## (?:Licence and c|C)redits\n(.*?)(?=^## |\Z)', readme, re.S | re.M)
     parts = ['\n'.join(head), m.group(1).strip() if m else '']
     for rel in LICENCES:
-        parts.append(f'----- {rel} -----\n' + open(os.path.join(ROOT, rel), errors='replace').read())
+        parts.append(f'----- {rel} -----\n' + open(os.path.join(ROOT, rel), encoding='utf-8', errors='replace').read())
     for d in sorted(glob.glob(os.path.join(ROOT, 'managed_components', '*'))):
         for f in sorted(glob.glob(os.path.join(d, '*'))):
             if re.match(r'(LICEN[CS]E|COPYING|NOTICE)', os.path.basename(f), re.I) and os.path.isfile(f):
-                parts.append(f'----- {os.path.basename(d)}: {os.path.basename(f)} -----\n' + open(f, errors='replace').read())
+                parts.append(f'----- {os.path.basename(d)}: {os.path.basename(f)} -----\n' + open(f, encoding='utf-8', errors='replace').read())
     idf = os.environ.get('IDF_PATH')
     if idf and os.path.exists(os.path.join(idf, 'COPYRIGHT.rst')):
-        parts.append('----- ESP-IDF: COPYRIGHT.rst -----\n' + open(os.path.join(idf, 'COPYRIGHT.rst'), errors='replace').read())
+        parts.append('----- ESP-IDF: COPYRIGHT.rst -----\n' + open(os.path.join(idf, 'COPYRIGHT.rst'), encoding='utf-8', errors='replace').read())
     return '\n\n'.join(parts) + '\n'
 
 
 def make(build, out, merged, tag=None, board=BOARD):
+    try: boards.verify_build_board(build, board)
+    except boards.BoardError as e: sys.exit(str(e))
     version = fig_version()
     if tag and tag != f'v{version}': sys.exit(f'the tag {tag} is not v{version} (components/figos/core/fig_version.h)')
     fa = json.load(open(os.path.join(build, 'flasher_args.json')))
@@ -111,7 +114,7 @@ def make(build, out, merged, tag=None, board=BOARD):
     for src in (elf, elf[:-4] + '.map'):
         shutil.copyfile(src, os.path.join(ddest, os.path.basename(src)))
         debug.append({'path': os.path.basename(src), 'sha256': sha256(open(src, 'rb').read())})
-    open(os.path.join(dest, 'NOTICES.txt'), 'w').write(notices())
+    open(os.path.join(dest, 'NOTICES.txt'), 'w', encoding='utf-8').write(notices())
     prof = json.load(open(os.path.join(ROOT, f'tools/figos/profiles/{board}.json')))
     fs = fa['flash_settings']
     manifest = {

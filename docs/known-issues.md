@@ -5,7 +5,7 @@ and what is not built yet.
 
 ## Hardware limits
 
-Both boards:
+Waveshare and CrowPanel:
 
 - **No real-time clock.** After power-on the device does not know the time until it gets it from Wi-Fi, from a
   computer over USB, or by hand (Settings › Date & time). Until then the clock says "Time not set". The Waveshare
@@ -28,6 +28,11 @@ Waveshare ESP32-S3-Touch-AMOLED-1.75C:
 
 From the board profiles (`tools/figos/profiles/`):
 
+- **LILYGO T-Encoder Pro is experimental.** The 390 px simulator and firmware target exist, but neither panel/touch
+  variant, encoder direction/counts, physical click, sleep/wake nor performance has been verified on hardware.
+  Buzzer/vibration feedback and battery sensing are not implemented. See [bring-up notes](t-encoder-pro.md).
+- **16 MB flash does not identify a board.** CrowPanel and T-Encoder share that capacity and partition layout.
+  CLI flashing needs `--board crowpanel-1.28` or `--board t-encoder-pro`; the web flasher requires model selection.
 - **Waveshare 1.75C: the speaker.** No record of the sound being heard.
 - **Waveshare 1.75C: charging.** The charging and USB-power states have never been checked with a battery fitted.
 - **Waveshare 1.75C: touch at the edges.** The touch mapping near the glass's edge has never been recorded.

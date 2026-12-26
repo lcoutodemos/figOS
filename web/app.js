@@ -104,9 +104,16 @@ function letGo() {
   return b ? b.transport.disconnect().catch(() => {}) : Promise.resolve();
 }
 
+$("board-model").addEventListener("change", async () => {
+  if (busy) return;
+  await letGo();
+  note($("board-note"), "Board model changed. Reconnect to check this release against it.");
+});
+
 const STATES = {
   other: "No figOS", figos: "figOS, this layout", "figos-old-layout": "figOS, an older layout",
   "wrong-chip": "Not supported", "small-flash": "Not supported", "other-board": "Another board's release",
+  "choose-board": "Choose the board model",
 };
 
 async function connect() {
@@ -123,7 +130,7 @@ async function connect() {
     const mb = /^(\d+)MB$/.exec(size ?? "");
     const flashMb = mb ? Number(mb[1]) : null;
     const table = parseTable(await loader.readFlash(...TABLE));
-    return { loader, transport, chip, flashMb, table };
+    return { loader, transport, chip, flashMb, table, boardId: $("board-model").value || null };
   } catch (e) {
     await transport.disconnect().catch(() => {});
     throw e;
@@ -172,7 +179,7 @@ $("confirm").addEventListener("input", (ev) => {
 async function install(mode) {
   busy = true;
   const { loader, transport } = board, m = release.manifest, plan = planFor(mode, m);
-  for (const b of document.querySelectorAll(".mode button, #connect, #wifi-connect")) b.disabled = true;
+  for (const b of document.querySelectorAll(".mode button, #connect, #wifi-connect, #board-model")) b.disabled = true;
   note($("install-note"), "");
   try {
     if (plan.eraseAll) {
@@ -202,6 +209,7 @@ async function install(mode) {
     on("s-wifi", true);
     $("connect").disabled = false;
     busy = false;
+    $("board-model").disabled = false;
     $("wifi-connect").disabled = false;
     if (m.improv) wifiAfterInstall(transport.device);
   } catch (e) {
@@ -211,6 +219,7 @@ async function install(mode) {
     board = null;
     $("connect").disabled = false;
     busy = false;
+    $("board-model").disabled = false;
     $("wifi-connect").disabled = false;
   }
 }

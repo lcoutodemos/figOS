@@ -645,6 +645,8 @@ static struct {
     double refresh_ms, motion_fps; // the panel's refresh period (0: no refresh edges, a loop capped at 30 fps); a motion's least fps
 #if FIG_W == 240
 } prof = { "crowpanel-1.28", "round", 240, 240, 0, 200, 210, 0.5, 33.3, 100, 0.10, 0.5, 96000, 15, 16, 2048, 30, 4270, 28, false, 1.25, 0.3, 31.4, 0, 25 };   // (make SIZE=240)
+#elif FIG_W == 390
+} prof = { "t-encoder-pro", "round", 390, 390, 0, 100, 210, 0.5, 33.3, 100, 0.10, 0.5, 252000, 15, 16, 2048, 30, 4270, 28, false, 1.67382, 0.3, 30.5, 0, 25 };
 #else
 } prof = { "waveshare-amoled-1.75c", "round", 466, 466, 0, 117, 210, 0.5, 33.3, 100, 0.10, 0.5, 360000, 15, 16, 2048, 30, 4270, 28, false, 2, 0.3, 44.5, 16.825, 25 };
 #endif

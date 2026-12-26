@@ -8,15 +8,17 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync } from "node:fs";
 import { join, extname } from "node:path";
 import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
 
 const req = createRequire(import.meta.url);
 const pw = req(process.env.PLAYWRIGHT ?? "playwright");
-const WEB = new URL("..", import.meta.url).pathname;
+const WEB = fileURLToPath(new URL("..", import.meta.url));
 const SITE = "http://localhost:8123/";        // localhost is a secure context, as the real site is (crypto.subtle)
 
 // a release folder from a real board's manifest (test/fixtures), its images replaced by bytes of the same sizes
-function release(dir, board, { firmware = 1, tableOf = (p) => p } = {}) {
+function release(dir, board, { firmware = 1, tableOf = (p) => p, boardId = board } = {}) {
   const m = JSON.parse(readFileSync(new URL(`fixtures/${board}.json`, import.meta.url)));
+  m.board.id = boardId;
   mkdirSync(dir, { recursive: true });
   for (const i of m.images) {
     let bytes;
@@ -39,6 +41,7 @@ function release(dir, board, { firmware = 1, tableOf = (p) => p } = {}) {
 const tmp = mkdtempSync(join(tmpdir(), "figos-flasher-"));
 const ws = release(join(tmp, "ws"), "waveshare-amoled-1.75c", { firmware: 1 });
 release(join(tmp, "crow"), "crowpanel-1.28", { firmware: 2 });
+release(join(tmp, "encoder"), "crowpanel-1.28", { boardId: "t-encoder-pro" });
 release(join(tmp, "bad"), "waveshare-amoled-1.75c", { tableOf: (ps) => ps.map((p) => (p.label === "nvs" ? { ...p, size: 0x5000 } : p)) });
 
 const FAKE = `
@@ -48,7 +51,7 @@ export class Transport {
 }
 export class ESPLoader {
   async main() { return "ESP32-S3 (QFN56)"; }
-  async detectFlashSize() { return "32MB"; }
+  async detectFlashSize() { return (window.__flashMb ?? 32) + "MB"; }
   async readFlash() { return new Uint8Array(0xc00).fill(0xff); }         // a blank board
   async eraseFlash() { window.__log.push("erase"); await new Promise((r) => (window.__eraseDone = r)); }
   async writeFlash(o) { window.__writes = o.fileArray.map((f) => [f.address, f.data.length, f.data[0]]); }
@@ -88,6 +91,7 @@ const disabled = (p, sel) => p.evaluate((s) => document.querySelector(s).disable
   await p.waitForFunction(() => !document.querySelector('.mode[data-mode="install"] button').disabled);
   await p.click('.mode[data-mode="install"] button');
   await p.waitForFunction(() => window.__log.includes("erase"));
+  ok(await disabled(p, "#board-model"), "board model cannot change during a write");
   // while it erases: another release opened, the erase confirmation typed, Connect for Wi-Fi pressed
   await p.setInputFiles("#pick", join(tmp, "crow"));
   await p.waitForFunction(() => /install is running/.test(document.getElementById("release-note").textContent)).catch(() => {});
@@ -155,6 +159,29 @@ const disabled = (p, sel) => p.evaluate((s) => document.querySelector(s).disable
   await p.waitForFunction(() => !document.querySelector('.mode[data-mode="install"] button').disabled);
   await p.fill("#confirm", "erase");
   ok(!(await disabled(p, '.mode[data-mode="factory"] button')), "after connecting again, erase can be confirmed");
+  await p.close();
+}
+{
+  const p = await page();
+  await p.goto(SITE);
+  await p.waitForFunction(() => !document.getElementById("release-facts").hidden);
+  await p.evaluate(() => { window.__flashMb = 16; });
+  await p.setInputFiles("#pick", join(tmp, "encoder"));
+  await p.waitForFunction(() => document.getElementById("release-note").textContent === "");
+  await p.click("#connect");
+  await p.waitForFunction(() => document.getElementById("board-note").textContent.includes("Choose the board"));
+  ok(await disabled(p, '.mode[data-mode="install"] button') && await p.evaluate(() => !window.__log.includes("erase")),
+    "ambiguous 16 MB is refused without erasing");
+  await p.selectOption("#board-model", "crowpanel-1.28");
+  await p.click("#connect");
+  await p.waitForFunction(() => document.getElementById("board-note").textContent.includes("doesn't match"));
+  ok(await disabled(p, '.mode[data-mode="install"] button'), "same flash size with the wrong selected model is refused");
+  await p.selectOption("#board-model", "t-encoder-pro");
+  await p.click("#connect");
+  await p.waitForFunction(() => !document.querySelector('.mode[data-mode="install"] button').disabled);
+  ok(true, "explicit T-Encoder selection accepts its release");
+  await p.selectOption("#board-model", "crowpanel-1.28");
+  ok(await disabled(p, '.mode[data-mode="install"] button'), "changing board model requires reconnecting");
   await p.close();
 }
 {

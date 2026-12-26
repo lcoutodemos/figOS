@@ -7,6 +7,7 @@
 #   make SIZE=240   the firmware for a 240 × 240 panel (FIG_W = FIG_H = 240) in build-240/: every screen through the 466
 #                   reference transform (design/os/multi-size.md, phase 1); make test SIZE=240 runs every scenario with
 #                   the damage checks, without goldens (there are none at 240 yet)
+#   make SIZE=390   LILYGO T-Encoder Pro (390 x 390 AMOLED and knob), in build-390/
 #
 # FIGOS is this repository (the OS in components/figos, the reference apps in apps/). ROOT is the ESP-IDF project
 # whose firmware is built: its main/ and its apps/ (this repository by default; another project that uses figOS, e.g.
@@ -285,6 +286,15 @@ fuzz: $(B)/fuzz
 sheet: $(B)/figos-host
 	$(B)/figos-host sheet --out $(B)/sheet.png
 
+test-encoder: $(B)/figos-host
+	@test "$(SIZE)" = "390" || { echo "use make SIZE=390 test-encoder"; exit 1; }
+	$(B)/figos-host run scenarios-390/t-encoder.scn --profile $(FIGOS)/tools/figos/profiles/t-encoder-pro.json \
+	  --out $(B)/encoder --check --hashes $(B)/encoder.limited.txt --contact $(B)/encoder/contact.png
+	$(B)/figos-host run scenarios-390/t-encoder.scn --profile $(FIGOS)/tools/figos/profiles/t-encoder-pro.json \
+	  --out $(B)/encoder.fresh --fresh --hashes $(B)/encoder.fresh.txt
+	$(PYTHON) -c 'import filecmp,sys; sys.exit(not filecmp.cmp(sys.argv[1], sys.argv[2], shallow=False))' \
+	  $(B)/encoder.limited.txt $(B)/encoder.fresh.txt
+
 update-goldens: $(TB)/figos-host
 	./test.sh $(TB) --update
 
@@ -296,4 +306,4 @@ os-baseline: $(TB)/figos-host
 clean:
 	rm -rf $(B)
 
-.PHONY: all test fuzz sheet update-goldens os-baseline clean FORCE
+.PHONY: all test test-encoder fuzz sheet update-goldens os-baseline clean FORCE
