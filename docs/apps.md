@@ -80,6 +80,11 @@ memory, an 8 KB stack.
 Ask, don't assume: `fig_has(FIG_HW_KNOB)`, `fig_has(FIG_HW_LEDS)`, `fig_has(FIG_HW_IMU)` and the rest
 (`components/figos/include/fig_hw.h`). `fig_app_t.needs = FIG_HW_IMU` leaves an app out of a board that can't run it.
 A missing part is a normal state: sounds are silent with no speaker, and LED calls do nothing with no LEDs.
+On the StopWatch, `FIG_HW_RTC` reports a retained calendar and `FIG_HW_VIBRATION` reports a motor. Use the
+normal clock and sound APIs. Notifications and alarms follow the user's Vibration setting independently of volume.
+Native apps can also call `fig_vibrate(ms)`. A pulse lasts up to 500 ms, replaces the previous pulse and respects
+the setting. Recording suppresses new pulses and `fig_vibrate(0)` stops a running one. In a simulator scenario,
+`expect vibrations N` checks the number of pulses requested since boot.
 
 ## The knob (`fig_hw.h`)
 

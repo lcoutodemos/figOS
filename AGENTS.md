@@ -462,9 +462,10 @@ A tap that opens the app: `fig_nav_open_from(x, y, r)` first, so it grows out of
 
 ### What the device has, its knob and its lights (`fig_hw.h`)
 
-design/os/crowpanel.md has the CrowPanel's details. figOS runs on two boards: the Waveshare 1.75C (466 px AMOLED, two buttons, motion sensor, speaker, mics, battery) and
-the Elecrow CrowPanel 1.28" (240 px IPS, a **knob** that is also its one button, **five LEDs** under the glass, and none
-of the rest). A missing part is a normal state: `fig_has(FIG_HW_IMU | FIG_HW_MIC …)` says what's there, and
+The Waveshare 1.75C and [M5Stack StopWatch](docs/stopwatch.md) have a 466 px AMOLED, two buttons, motion sensor,
+speaker, microphone and battery. The StopWatch adds `FIG_HW_RTC` and `FIG_HW_VIBRATION`. The Elecrow CrowPanel
+1.28" (design/os/crowpanel.md) has a 240 px IPS, a **knob** that is also its one button and **five LEDs**.
+A missing part is a normal state: `fig_has(FIG_HW_IMU | FIG_HW_MIC …)` says what's there, and
 `fig_app_t.needs = FIG_HW_IMU` leaves an app out where it can't work (Level, Tilt Maze and Notes on the CrowPanel; Lamp needs
 the LEDs, so it exists only there). Sounds are silent with no speaker (the LEDs and the screen are the feedback);
 quick settings, Settings and the power menu show what the board has
@@ -986,11 +987,11 @@ New board bring-up (the console's commands go through `bin/figos dev --target bo
   they can't catch a wrong mapping: only the board can.
 - **Touch**: `trace on`, then a finger near 12 o'clock and near 3 o'clock: the `@T` lines in the log must read y near
   0, then x near 465 (else fix `touch_flags` in board.c: swap/mirror). `in tap`/`drag` bypass the chip: they don't verify it.
-- **PMU / battery**: the boot log has no "no AXP2101"; Settings › Battery with a battery fitted, cable in and out: the
+- **PMU / battery**: check for the AXP2101 on the Waveshare or the M5PM1 on the StopWatch. In Settings › Battery with a battery fitted, compare the
   percent, On USB power / On battery, Charging / Not charging. No battery or no PMU reads -1 (shown as 0 %).
-- **RTC**: figOS doesn't use one. The time is SNTP's after Wi-Fi, the computer's on USB, or set by hand (Settings ›
-  Date & time); until then TimeText and the faces say "Time not set" (sys/clock.c, design/os/time-setting.md; console
-  `time`, `time unset`). A board that has one: probe it in board.c first and record it.
+- **RTC**: the StopWatch stores UTC on its RX8130CE. Check `rtc` against `time` after a sync, then power off and
+  check for source `rtc` on power-up before Wi-Fi syncs. Without a valid calendar, Wi-Fi, USB or Settings ›
+  Date & time can set the clock. See [the StopWatch guide](docs/stopwatch.md).
 - **Mic**: `mic 3`, speak: the peak must be well above a silent `mic 3`; then a Notes Quick note must transcribe.
   `mic inject` replaces the mics (it doesn't verify them).
 - **Speaker**: `tone` (also played at every boot) must be heard at volume 7 and 10 and not at 0 (quick settings).
@@ -1066,8 +1067,8 @@ New board bring-up (the console's commands go through `bin/figos dev --target bo
   little), `FIG_SPRING_WEAR_STANDARD_*_SPATIAL` (no overshoot), `FIG_SPRING_WEAR_{FAST,DEFAULT,SLOW}_EFFECTS` (fades, colour).
   Screen transitions are the OS's.
 - **Sound**: `fig_sfx(FIG_SFX_CLICK)` on every tap that does something; `FIG_SFX_SUCCESS/FAILURE/START/NOTIFY`;
-  `FIG_SFX_ALARM` (a rising chime) and `fig_sfx_gain(kind, 0.25…2.5)` for a sound that escalates: there is no vibration
-  motor, so an alarm repeats louder until the user acts (`apps/pomodoro`).
+  `FIG_SFX_ALARM` (a rising chime) and `fig_sfx_gain(kind, 0.25…2.5)` for a sound that escalates. On the StopWatch, notifications
+  and alarms also vibrate if enabled. A native app can request a pulse of up to 500 ms with `fig_vibrate(ms)` (`fig_hw.h`).
 - **Settings** (`fig_settings.h`): `fig_settings_get(&APP, key, buf, n)` / `fig_settings_set(&APP, key, value)`: strings, your
   app's own (no other app sees them, and the system's, the Wi-Fi password among them, can't be reached), keys ≤ 15 bytes.
   In a scenario: `set APP/KEY VALUE`.
@@ -1363,7 +1364,8 @@ profiles than 466 × 466 round and 240 × 240 round (the CrowPanel). docs/known-
 ```bash
 . ~/esp/esp-idf/export.sh && idf.py build    # ESP-IDF 5.5.2; the project is this repository (main/ registers the apps)
 FIGOS_BOARD=crowpanel-1.28 idf.py -B build-crowpanel build   # the Elecrow CrowPanel 1.28 (its own sdkconfig, 16 MB layout)
-bin/figos-board flash                        # build and flash for the board on USB (told apart by its flash size; --board ID)
+FIGOS_BOARD=m5stack-stopwatch idf.py -B build-m5stack-stopwatch build
+bin/figos-board --board ID flash              # 16 MB is shared by the CrowPanel and StopWatch. Choose the exact model.
 bin/figos-board wifi                         # the board joins a network (Improv over USB; the password is asked, not shown)
 bin/figos-board shot out.png                 # what was sent to the panel as a PNG (--fb: a frame drawn for it)
 ```
@@ -1380,7 +1382,7 @@ panic only when the core dump is whole, this firmware's and says the frame loop 
 without an hour of uptime between is turned off (quarantined: Settings › System turns it back on); four faulty boots in
 a row start **safe mode** (no apps, no Wi-Fi, no Link: the recovery screen; also the bottom button 5 times within 3 s in
 the first 10 s after boot, or the console's `safe`; unreadable settings too, never erased). Keep `on_start` short: it
-has 3 s. **Holding the top button 10 s always turns the board off** (the PMU does it, whatever the firmware is doing), so
+has 3 s. **On the Waveshare, holding the top button 10 s always turns the board off** (the PMU does it, whatever the firmware is doing), so
 never ask the user to hold it that long; an app that records while the top button is held stops before 9 s. The console: `boot` (the record), `logs [N]` (the redacted log ring; over Link a host's `sys/logs`, once the
 user allows it on the device), `coredump [info|erase]`, `crash panic|boot|app ID [hang] [start]|off` (tests), `reset network|appdata|factory
 [cut STEP]`, `store` (the apps' store), `flash`, `i2c`, `rtc`, `flashbench`. `bin/figos-board coredump` fetches the last

@@ -1,6 +1,6 @@
 // The time of day (sys/clock.c; design/os/time-setting.md): where it came from and how sure it is, the time zone from a
 // table built in (IANA names, POSIX rules: daylight saving with no network), 12/24 h, and the formats the OS's
-// screens write it in. The boards have no RTC: after a power loss there is no time until Wi-Fi, a computer on USB or the
+// screens write it in. On boards without a retained RTC, after a power loss there is no time until Wi-Fi, a computer on USB or the
 // user sets one. Not app API.
 #pragma once
 #include <stdbool.h>
@@ -11,7 +11,7 @@
 /// A wall clock before this (2023-11-14) is no time: the clock counting from 1970 after power-on.
 #define FIG_CLOCK_MIN 1700000000
 
-enum { FIG_CLOCK_UNSET, FIG_CLOCK_WIFI, FIG_CLOCK_COMPUTER, FIG_CLOCK_HAND, FIG_CLOCK_UNKNOWN /* kept, no record */ };
+enum { FIG_CLOCK_UNSET, FIG_CLOCK_WIFI, FIG_CLOCK_COMPUTER, FIG_CLOCK_HAND, FIG_CLOCK_RTC, FIG_CLOCK_UNKNOWN /* kept, no record */ };
 
 /// Boot: the zone, what a restart kept, the console's `time` and `clock`.
 void fig__clock_init(void);

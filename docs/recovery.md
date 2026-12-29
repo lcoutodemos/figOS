@@ -25,7 +25,8 @@ Every boot records why the last one ended (a power-on, a restart, a crash, a wat
 ## Starting safe mode by hand
 
 - **The bottom button five times within 3 seconds**, in the first 10 seconds after boot. On the Waveshare board this
-  is the lower side button; on the CrowPanel it is the BOOT button on the back. After a boot that ended in a fault, the
+  is the lower side button. On the CrowPanel use BOOT on the back. On the StopWatch use blue B.
+  After a boot that ended in a fault, the
   OS waits 2 seconds before starting any app so there is time for this.
 - **Settings › System › Restart in safe mode.**
 - **The console**: `safe` (over USB: `bin/figos dev --target board console safe`).
@@ -47,10 +48,21 @@ boot goes to safe mode, which offers "Try the reset again" (it continues where i
 
 The console has the same resets: `reset network`, `reset appdata`, `reset factory`.
 
-## Holding the top button
+## Hardware recovery
 
 On the Waveshare board, **holding the top button for 10 seconds always turns the board off**. The power chip (AXP2101)
-does it, whatever the firmware is doing. The CrowPanel has no power chip and no off switch; unplug it.
+does it, whatever the firmware is doing. Unplug the CrowPanel to turn it off.
+
+On the [M5Stack StopWatch](stopwatch.md), use the separate power key. A single press resets the running
+board and a double press turns it off. For ROM download mode connect USB-C, hold the power key until the
+green LED blinks and release. Yellow A and blue B are separate application buttons.
+
+### Wrong firmware model
+
+The StopWatch and CrowPanel share layout 2-16. If the installer reports a conflict, first check the
+physical model and the selected release. Only if the wrong firmware is already installed on this layout,
+back up the flash, enter download mode and build for the correct model in its own directory.
+Use `idf.py -B BUILD_DIR -p PORT app-flash` to replace only the application. This bypasses the model check.
 
 ## Over USB
 
@@ -66,7 +78,8 @@ On macOS this resets the USB link from the computer, and the firmware keeps runn
 board back, or on Linux and Windows, it reaches the chip's ROM loader over USB and restarts the chip. No button needs
 to be held.
 
-**Reflash.** `bin/figos-board flash` (with `--board crowpanel-1.28` for the CrowPanel) reaches a board whose firmware
+**Reflash.** `bin/figos-board --board ID flash` (choose `m5stack-stopwatch`, `crowpanel-1.28` or
+`waveshare-amoled-1.75c`) reaches a board whose firmware
 crashes or loops at boot: it tries the classic reset and then the USB unit's own reset, four rounds, waiting up to 20
 seconds for the port after each. A build that failed is never flashed. A flash that was cut leaves "No bootable app
 partitions" in the log: flash again. Flashing keeps settings and data.

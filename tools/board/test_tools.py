@@ -30,6 +30,27 @@ def ok(cond, what):
     if not cond: sys.exit(f'test_tools: FAILED: {what}')
 
 
+# A release must never offer one board's image under another board's name.
+release = load('figos_release', os.path.join(here, 'make-release.py'))
+with tempfile.TemporaryDirectory() as t:
+    def refuses(board, reason):
+        try: release.make(t, t, os.path.join(t, 'merged.bin'), board=board)
+        except SystemExit as exc: ok(reason in str(exc), f'release refused for {reason}: {exc}')
+        else: ok(False, f'release should refuse {reason}')
+    fa = {'app': {'offset': '0x4', 'file': 'app.bin'}, 'flash_settings': {'flash_size': '32MB'}}
+    json.dump(fa, open(os.path.join(t, 'flasher_args.json'), 'w'))
+    json.dump({}, open(os.path.join(t, 'project_description.json'), 'w'))
+    refuses('m5stack-stopwatch', 'missing figos-board.txt')
+    open(os.path.join(t, 'figos-board.txt'), 'w').write('m5stack-stopwatch\n')
+    refuses('crowpanel-1.28', 'does not match')
+    refuses('m5stack-stopwatch', 'does not match the firmware flash size')
+    fa['flash_settings']['flash_size'] = '16MB'
+    json.dump(fa, open(os.path.join(t, 'flasher_args.json'), 'w'))
+    open(os.path.join(t, 'app.bin'), 'wb').write(b'new')
+    open(os.path.join(t, 'merged.bin'), 'wb').write(b'....old')
+    refuses('m5stack-stopwatch', 'stale merged application')
+
+
 # ----- ports -----
 saved = os.environ.pop('FIGOS_PORT', None)
 ok(boards.pick('/dev/x', ['/dev/a', '/dev/b']) == '/dev/x', 'a named port wins')
@@ -49,7 +70,7 @@ ok(boards.detected_mb('Detected flash size: Unknown') is None, 'an unknown size'
 ok(boards.needed_mb({'flash_settings': {'flash_size': '32MB'}}) == 32, 'size needed')
 ok(boards.flash_refusal(16, 32) and not boards.flash_refusal(32, 32) and not boards.flash_refusal(None, 32), 'refusal')
 ok(boards.flash_refusal(32, 16) and 'CrowPanel' in boards.flash_refusal(32, 16) and not boards.flash_refusal(64, 32), 'another board\'s firmware refused')
-ok(boards.board_for_mb(16) == 'crowpanel-1.28' and boards.board_for_mb(32) == 'waveshare-amoled-1.75c' and boards.board_for_mb(4) is None, 'boards by flash size')
+ok(boards.board_for_mb(16) is None and boards.board_for_mb(32) == 'waveshare-amoled-1.75c' and boards.board_for_mb(4) is None, 'boards by flash size')
 ok(boards.board_build_dir('p', 'crowpanel-1.28') == os.path.join('p', 'build-crowpanel') and boards.board_build_dir('p', None) == os.path.join('p', 'build'), 'build folders')
 
 
@@ -60,7 +81,11 @@ if os.path.basename(sys.argv[0]).startswith('idf'):
     if os.environ.get('FAKE_BUILD_FAILS'): print('error: nope'); sys.exit(1)
     b = a[a.index('-B') + 1] if '-B' in a else 'build'          # (idf.py -B DIR: relative to its own cwd, the project)
     os.makedirs(b, exist_ok=True)
-    mb = '16MB' if os.environ.get('FIGOS_BOARD') == 'crowpanel-1.28' else '32MB'   # (CMakeLists.txt: the board's sdkconfig)
+    marker = os.path.join(b, 'figos-board.txt')
+    if not os.path.exists(marker) and not os.environ.get('FAKE_NO_MARKER'):
+        open(marker, 'w').write(os.environ.get('FIGOS_BOARD') or 'waveshare-amoled-1.75c')
+    mb = '16MB' if os.environ.get('FIGOS_BOARD') in ('crowpanel-1.28', 'm5stack-stopwatch') else '32MB'   # (CMakeLists.txt: the board's sdkconfig)
+    mb = os.environ.get('FAKE_BUILD_MB', mb)
     open(os.path.join(b, 'flash_args'), 'w').write(f'--flash_size {mb} 0x0 b.bin\n')
     json.dump({'flash_settings': {'flash_size': mb}}, open(os.path.join(b, 'flasher_args.json'), 'w'))
     print('Project build complete'); sys.exit(0)
@@ -70,8 +95,15 @@ if 'flash_id' in a or 'write_flash' in a:
     if 'flash_id' in a: print('Chip is ESP32-S3 (QFN56) (revision v0.2)\nDetected flash size: ' + os.environ['FAKE_MB'] + 'MB')
 if 'read_flash' in a:                                   # the board's partition table: figOS's, or a factory board's
     import struct
-    e = b'\xaa\x50\x01\x40' + struct.pack('<II', 0x1E00000, 0x200000) + b'figstore'.ljust(16, b'\0') + b'\0' * 4
-    open(a[-1], 'wb').write(b'\xff' * 0xC00 if os.environ.get('FAKE_FACTORY') else e + b'\xff' * (0xC00 - 32))
+    if int(a[-3], 0) == 0x20120:
+        model = os.environ.get('FAKE_MODEL')
+        data = ('figOS:' + model).encode().ljust(32, b'\0') if model else b'\xff' * 32
+    else:
+        data = struct.pack('<HBBII16sI', 0x50aa, 0, 0x10, 0x20000, 0x580000, b'ota_0', 0)
+        data += struct.pack('<HBBII16sI', 0x50aa, 1, 0x40, 0xf00000, 0x100000, b'figstore', 0)
+        data = (b'' if os.environ.get('FAKE_FACTORY') else data).ljust(0xc00, b'\xff')
+    if os.environ.get('FAKE_SHORT_READ') == a[-3]: data = data[:1]
+    open(a[-1], 'wb').write(data)
 '''
 
 
@@ -120,11 +152,31 @@ with tempfile.TemporaryDirectory() as t:
     ok(rc == 0 and 'write_flash' in calls and os.path.isfile(f'{t}/proj/build-rel/flash_args'), f'a relative FIGOS_IDF_BUILD_DIR is the project\'s: {rc} {out}')
     rc, out, calls = flash(t, FAKE_MB='16')
     ok(rc == boards.EXIT_FLASH_SIZE and 'write_flash' not in calls and 'needs 32 MB' in out, f'16 MB refused, nothing written: {rc} {out}')
+    rc, out, calls = flash(t, FAKE_MB='16', FAKE_BUILD_MB='16MB', FAKE_NO_MARKER='1', FIGOS_IDF_BUILD_DIR='build-product')
+    ok(rc == 0 and 'write_flash' in calls and '0x20120' not in calls, f'single-board 16 MB project: {rc} {out}')
     # the board told apart by its chip, for a project that has boards (figOS: FIGOS_BOARD in its CMakeLists.txt)
     open(f'{t}/proj/CMakeLists.txt', 'w').write('if(NOT FIGOS_BOARD AND DEFINED ENV{FIGOS_BOARD})\n')
     rc, out, calls = flash(t, FAKE_MB='16')
-    ok(rc == 0 and 'CrowPanel' in out and os.path.isfile(f'{t}/proj/build-crowpanel/flash_args') and calls.count('flash_id') == 2
-       and 'write_flash' in calls, f'a 16 MB board is the CrowPanel: its own build, flashed: {rc} {out}')
+    ok(rc == boards.EXIT_FLASH_SIZE and '--board m5stack-stopwatch' in out and '--board crowpanel-1.28' in out
+       and 'write_flash' not in calls and not os.path.exists(f'{t}/proj/build-crowpanel')
+       and not os.path.exists(f'{t}/proj/build-m5stack-stopwatch'), f'ambiguous 16 MB refused: {rc} {out}')
+    for bid, folder in [('crowpanel-1.28', 'build-crowpanel'), ('m5stack-stopwatch', 'build-m5stack-stopwatch')]:
+        rc, out, calls = flash(t, FAKE_MB='16', FIGOS_BOARD=bid)
+        ok(rc == 0 and os.path.isfile(f'{t}/proj/{folder}/flash_args') and 'write_flash' in calls, f'explicit {bid}: {rc} {out}')
+        rc, out, calls = flash(t, FAKE_MB='16', FIGOS_BOARD=bid, FAKE_MODEL=bid)
+        ok(rc == 0 and '0x20120' in calls and 'write_flash' in calls, f'matching installed {bid}: {rc} {out}')
+        other = 'm5stack-stopwatch' if bid == 'crowpanel-1.28' else 'crowpanel-1.28'
+        rc, out, calls = flash(t, FAKE_MB='16', FIGOS_BOARD=bid, FAKE_MODEL=other, FIGOS_YES='1')
+        ok(rc == boards.EXIT_FLASH_SIZE and 'different board' in out and 'write_flash' not in calls, f'{other} refused {bid} with --yes')
+    for offset in ('0x8000', '0x20120'):
+        rc, out, calls = flash(t, FAKE_MB='16', FIGOS_BOARD='m5stack-stopwatch', FAKE_SHORT_READ=offset, FIGOS_YES='1')
+        ok(rc == boards.EXIT_FLASH_SIZE and 'write_flash' not in calls, f'incomplete read at {offset} refused')
+    rc, out, calls = flash(t, FAKE_MB='16', FIGOS_BOARD='m5stack-stopwatch', FIGOS_IDF_BUILD_DIR='build-unmarked', FAKE_NO_MARKER='1')
+    ok(rc != 0 and 'missing board identity' in out and 'write_flash' not in calls, 'unmarked StopWatch build refused')
+    rc, out, calls = flash(t, FAKE_NO_ANSWER='1')
+    ok(rc != 0 and 'Select --board' in out and 'write_flash' not in calls, 'unknown model requires an explicit board')
+    rc, out, calls = flash(t, FAKE_MB='16', FIGOS_BOARD='m5stack-stopwatch', FIGOS_IDF_BUILD_DIR='build-crowpanel')
+    ok(rc != 0 and 'different board' in out and 'write_flash' not in calls, 'same size, wrong build refused')
     rc, out, calls = flash(t)
     ok(rc == 0 and '1.75C' in out and 'write_flash' in calls, f'a 32 MB board is the 1.75C: {rc} {out}')
     rc, out, calls = flash(t, FIGOS_BOARD='crowpanel-1.28')
@@ -255,7 +307,7 @@ for f in sorted(n for n in os.listdir(pdir) if n.endswith('.json')):
     ok(isinstance(j.get('supported'), bool), f'{f}: says whether it is supported')
     if not j['supported']: ok(j['status'].startswith('unsupported'), f'{f}: labelled unsupported')
 sup = [p for p in profs.values() if p['supported']]
-ok(sorted(p['id'] for p in sup) == ['crowpanel-1.28', 'waveshare-amoled-1.75c'], 'two supported boards: the 1.75C and the CrowPanel')
+ok(sorted(p['id'] for p in sup) == ['crowpanel-1.28', 'm5stack-stopwatch', 'waveshare-amoled-1.75c'], 'three supported boards')
 p = profs['waveshare-amoled-1.75c']
 c = profs['crowpanel-1.28']
 ok(c['soc']['flash_mb'] == 16 and 'knob' in c['caps'] and 'leds' in c['caps'] and 'imu' not in c['caps'], 'the CrowPanel: 16 MB, a knob and LEDs, no IMU')
@@ -271,6 +323,8 @@ def codec_roundtrip():
     cc = shutil.which('cc')
     if not cc: return                                    # (make test has one)
     with tempfile.TemporaryDirectory() as t:
+        subprocess.check_call([cc, '-O1', '-o', f'{t}/stopwatch', os.path.join(here, 'test_stopwatch.c'), '-lm'])
+        subprocess.check_call([f'{t}/stopwatch'])
         subprocess.check_call([cc, '-O1', '-o', f'{t}/codec', os.path.join(here, 'test_codec.c'), '-lm'])
         rnd = random.Random(7)
         img = bytearray(466 * 466 * 2)

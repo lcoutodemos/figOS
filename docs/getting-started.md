@@ -112,10 +112,10 @@ bin/figos dev quit
 
 ## 4. Flash a board
 
-Plug the board in over USB-C. `bin/figos-board flash` builds the firmware and flashes it. It reads the chip's flash
-size first (32 MB is the Waveshare 1.75C, 16 MB the CrowPanel), builds for that board in its own folder (`build/` or
-`build-crowpanel/`), and refuses to write a build made for the other board or a chip too small for it. It exits
-nonzero on any failure. No button needs to be held.
+Plug the board in over USB-C. `bin/figos-board --board ID flash` builds and flashes the named board.
+The Waveshare 1.75C (32 MB) can be selected automatically. The 16 MB CrowPanel and StopWatch need an explicit
+choice because both have the same flash size and partition layout. The tool checks the build, chip size
+and any model tag in the installed figOS firmware before writing. Always check the model on the device.
 
 Flashing figOS replaces the board's factory firmware. The first time, `flash` prints the chip, its flash size, the board
 it will flash as and what it overwrites, and asks you to type `yes` (`--yes` skips the question). To keep the factory
@@ -157,6 +157,15 @@ the dot.
 
 On the CrowPanel the knob's press is home, the knob's turn scrolls and sets values, and the BOOT button on the back is
 the bottom button (the launcher; held, the power menu).
+
+### M5Stack StopWatch (C152)
+
+```bash
+bin/figos-board --board m5stack-stopwatch flash
+```
+
+Yellow A takes the top-button role and blue B the bottom-button role. The separate power key belongs to
+the PMU. See the [StopWatch guide](stopwatch.md) for controls and a build without flashing.
 
 ### Without a build
 
@@ -214,8 +223,8 @@ joined it. The device keeps up to four networks.
 
 ## 6. The time
 
-Neither board has a real-time clock, so the device does not know the time after it powers on. Until it does, the
-watch face and the clock say "Time not set". It gets the time in three ways:
+The StopWatch can recover UTC from its retained calendar at power-on. On the other two boards, or if
+the calendar has lost power, the face and the clock say "Time not set" until one of these sets the time:
 
 - **Wi-Fi:** from SNTP (`pool.ntp.org`, `time.apple.com`) once the device is on a network.
 - **USB:** the serial reader (`bin/figos-board serial`, which the other `figos-board` commands start) sends the

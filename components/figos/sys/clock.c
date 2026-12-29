@@ -1,10 +1,12 @@
-// The time of day (fig_clock.h; design/os/time-setting.md). The boards have no RTC: after a power loss the clock counts
+// The time of day (fig_clock.h; design/os/time-setting.md). Without a retained RTC the clock counts
 // from 1970 until SNTP (Wi-Fi), a computer on USB (`clock`, from figos-board serial) or the user (Settings › Date & time)
 // sets it. ESP-IDF's system time keeps counting through a software reset (CONFIG_LIBC_TIME_SYSCALL_USE_RTC_HRT: the RTC
 // timer and the boot time are in the RTC domain), so a restart keeps the time; what set it is kept beside it in RTC
 // memory, so the OS can still say where it came from.
 #include "esp_heap_caps.h"
 #include "fig_clock.h"
+#include "board.h"
+#include "esp_log.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -152,9 +154,17 @@ static void wall_set(time_t t)
 #endif
 }
 
+static void rtc_update(time_t t)
+{
+#ifndef HOST
+    if ((board_caps() & BOARD_CAP_RTC) && !board_rtc_write(t)) ESP_LOGW("clock", "RTC update failed");
+#endif
+}
+
 void fig__clock_set(time_t t, int source)
 {
     wall_set(t);
+    rtc_update(t);
     src = source; setAt = t; kept = false; ver++;
     kept_write();
     save_last();
@@ -212,6 +222,7 @@ void fig__zone_set(int i)
         wall.tm_isdst = -1;
         time_t t = mktime(&wall), d = t - time(NULL);
         wall_set(t);
+        rtc_update(t);
         if (setAt >= FIG_CLOCK_MIN) setAt += d;     // (when it was set: the same wall clock too)
         kept_write();
         save_last();
@@ -293,7 +304,7 @@ static void cmd_clock(const char *a, const char *b)
     printf("@OK clock set\n");
 }
 
-static const char *const SRC_NAME[] = { "not set", "wifi", "computer", "hand", "kept" };
+static const char *const SRC_NAME[] = { "not set", "wifi", "computer", "hand", "rtc", "kept" };
 static void cmd_time(const char *a, const char *b)
 {
     char w[16] = "", rest[64] = "";
@@ -358,6 +369,12 @@ void fig__clock_init(void)
     kept = false;                                     // (the simulator's clock is the harness's: shown as Wi-Fi's)
     src = FIG_CLOCK_WIFI; setAt = time(NULL);
 #else
+    time_t calendar;
+    if (!fig__clock_known() && board_rtc_read(&calendar) && calendar >= FIG_CLOCK_MIN) {
+        wall_set(calendar);
+        src = FIG_CLOCK_RTC; setAt = calendar;
+        kept_write();
+    }
     esp_sntp_set_time_sync_notification_cb(on_sntp);
 #endif
     fig_console_add("clock", cmd_clock);
@@ -370,6 +387,7 @@ void fig__clock_step(void)
         synced = false;
         src = FIG_CLOCK_WIFI; setAt = time(NULL); kept = false; ver++;
         kept_write();
+        rtc_update(setAt);
         save_last();
     }
     if (fig__clock_known() && fig_now() - lastSave >= 3600) save_last();

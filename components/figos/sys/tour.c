@@ -201,12 +201,21 @@ static bool ghost(const step_t *s, float *x, float *y, float *o)
 /// The instruction's capsule: curved text in the top bar's band, centred on 12 o'clock (degrees: −90 at 12).
 static void instruction(const step_t *s, const fig_theme_t *th)
 {
+    const char *label = s->text;
+    if (BOARD_IS_STOPWATCH) {
+        if (s->btn == B_TOP) label = "Press yellow A";
+        else if (s->btn == B_BOTTOM) {
+            if (s->done == d_locked) label = "Press blue B twice";
+            else if (s->done == d_power) label = "Hold blue B";
+            else label = "Press blue B";
+        }
+    }
     fig_curved_style_t st = fig_curved_top(&FIG_TYPE_ARC_SMALL);              // the top bar's capsule labels
     float cap = fig_text_cap_height(&FIG_TYPE_ARC_SMALL);
     st.radius = BAND_MID - cap / 2 + fig_curved_ascent(&st);                  // the caps centred on the band's middle
     st.max_sweep = 0;
     float px2deg = 180 / (FIG_PI * BAND_MID);
-    float text = fig_curved_sweep(&st, s->text), half = text / 2 + FIG_PAD_SCREEN * px2deg;   // the capsule's tips
+    float text = fig_curved_sweep(&st, label), half = text / 2 + FIG_PAD_SCREEN * px2deg;   // the capsule's tips
     float limit = BAND_MAX;
     if ((s->btn == B_TOP || s->btn == B_BOTTOM) && !knobTour()) {   // (the knob's press lights the whole rim)                              // and clear of the button's arc
         float deg = s->btn == B_TOP ? BOARD_BTN_TOP_DEG : BOARD_BTN_BOTTOM_DEG;
@@ -215,13 +224,13 @@ static void instruction(const step_t *s, const fig_theme_t *th)
     }
     if (half > limit && !T.told) {
         T.told = true;
-        ESP_LOGE("tour", "the instruction \"%s\" spans ±%.0f°, past ±%.0f°: shorter words", s->text, half, limit);
+        ESP_LOGE("tour", "the instruction \"%s\" spans ±%.0f°, past ±%.0f°: shorter words", label, half, limit);
     }
     float capd = BAND_THICK / 2 * px2deg;                                     // the round caps' share of the sweep
     float t0 = (-90 - half + capd) * FIG_PI / 180, t1 = (-90 + half - capd) * FIG_PI / 180;
     fig_gfx_arc(C, C, BAND_MID, BAND_THICK, t0, t1, th->primary, 1);
     st.angle = -90;
-    fig_curved_draw(&st, s->text, th->onPrimary, 1);
+    fig_curved_draw(&st, label, th->onPrimary, 1);
 }
 
 void fig_tour_draw(void)
@@ -241,10 +250,10 @@ void fig_tour_draw(void)
         float k = 0.5f + 0.5f * sinf(T.t * 4.2f);
         fig_gfx_arc(C, C, 222, 6 + 4 * k, 0, 6.2832f, th->primary, 0.35f + 0.4f * k);
     } else if (s->btn != B_NONE) {                               // the button: a short arc on the rim beside it, pulsing
-        // where the button sits round the glass, degrees clockwise from 12 (the 1.75C, measured from a photo of the
-        // board and set on it: the top button at about 48°, the bottom one at about 128°)
+        // Leave the bottom 40° either side of 6 o'clock clear for Skip, including the halo.
         float deg = s->btn == B_TOP ? BOARD_BTN_TOP_DEG : BOARD_BTN_BOTTOM_DEG;   // (core/board.h)
         float mid = (deg - 90) * FIG_PI / 180, half = BTN_HALF * FIG_PI / 180;    // (gfx angles: 0 at 3 o'clock)
+        if (skip_shown()) half = fminf(half, fmaxf(0, fabsf(deg - 180) - 40) * FIG_PI / 180);
         float k = 0.5f + 0.5f * sinf(T.t * 4.2f);                // about 0.7 pulses a second
         fig_gfx_arc(C, C, 224, 14 + 6 * k, mid - half - 0.03f * k, mid + half + 0.03f * k, th->primary, 0.18f + 0.14f * k);   // (its halo kept off Skip's bowl)
         fig_gfx_arc(C, C, 222, 10, mid - half, mid + half, th->primary, 0.75f + 0.25f * k);

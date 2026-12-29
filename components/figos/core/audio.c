@@ -39,7 +39,7 @@ static QueueHandle_t sfxQ;
 #define FIG_SFX_TONE 0xFF                                  // on sfxQ: the speaker check (audio_tone), not a sound kind
 static void tone_play(void);
 
-// ----- short sounds (the board has no motor: these are its feedback). Each note: a sine with an 8 ms exponential
+// ----- short sounds. Each note: a sine with an 8 ms exponential
 // attack and an exponential decay over its length, 30 ms between notes (the prototype's sfx()). -----
 typedef struct { float f, d; } note_t;
 static const note_t FIG_SFX_NOTES[][3] = {
@@ -53,32 +53,42 @@ static const note_t FIG_SFX_NOTES[][3] = {
 };
 
 // ----- the codecs' power (pm.h): the speaker's (ES8311, and the amplifier) is opened by the first sound and closed
-// 1.5 s after the last; the microphones' (ES7210) is open while recording. Closed, a codec is suspended, the amplifier
+// 1.5 s after the last. The ES7210 or the shared ES8311 stays open while recording. Closed, a codec is suspended, the amplifier
 // off and the I2S channel stopped (an I2S channel running holds the APB clock: no light sleep). With "pm" "off" both
 // stay open, as before. -----
 #define SPK_IDLE_US 1500000
-static const esp_codec_dev_sample_info_t FS = { .sample_rate = AUDIO_RATE, .channel = 2, .bits_per_sample = 16 };
+static esp_codec_dev_sample_info_t FS = { .sample_rate = AUDIO_RATE, .channel = 2, .bits_per_sample = 16 };
 static bool spkOpen, micOpen;
 static int volume = 75;
 static volatile int64_t lastOut;
 
 #define FIG_SFX_WATCH (-1)                                  // on sfxQ: the speaker opened: the sound task starts its idle watch
-static void spk_open(void)              // outLock held
+static bool sharedCodec;               // StopWatch: one ES8311 for both directions, outLock protects its lifetime
+static bool spk_open(void)              // outLock held
 {
-    if (spkOpen) return;
+    if (spkOpen) return true;
     pm_busy(PM_SPEAKER, true);
-    if (esp_codec_dev_open(board_speaker(), &FS) != ESP_CODEC_DEV_OK) ESP_LOGE(TAG, "speaker didn't open");
+    if (!board_audio_power(true) || esp_codec_dev_open(board_speaker(), &FS) != ESP_CODEC_DEV_OK) {
+        ESP_LOGE(TAG, "speaker didn't open");
+        esp_codec_dev_close(board_speaker());
+        board_audio_power(false);
+        pm_busy(PM_SPEAKER, false);
+        return false;
+    }
     esp_codec_dev_set_out_vol(board_speaker(), volume);
     spkOpen = true;
     lastOut = esp_timer_get_time();
     // (opened by speech or the recorder's chime on another task, the sound task may be blocked for good: wake it)
     if (sfxQ) { int w = FIG_SFX_WATCH; xQueueSend(sfxQ, &w, 0); }
+    return true;
 }
 
 static void spk_close(void)             // outLock held
 {
-    if (!spkOpen || !pm_enabled()) return;
+    if (!spkOpen || (sharedCodec && micOpen) || !pm_enabled()) return;
+    board_amplifier(false);
     esp_codec_dev_close(board_speaker());
+    board_audio_power(false);
     spkOpen = false;
     pm_busy(PM_SPEAKER, false);
 }
@@ -90,27 +100,32 @@ static void mic_open(void)
     // output channel running untracked after it closes (esp_codec_dev's set_fs), holding the APB clock (no light
     // sleep). Open, the output closes properly 1.5 s after the recording ends
     xSemaphoreTake(outLock, portMAX_DELAY);
-    spk_open();
+    if (spk_open() && (sharedCodec || esp_codec_dev_open(board_mic(), &FS) == ESP_CODEC_DEV_OK)) {
+        if (sharedCodec) board_amplifier(false);
+        esp_codec_dev_set_in_gain(board_mic(), 30.0f);
+        pm_busy(PM_MIC, true);
+        micOpen = true;
+    } else ESP_LOGE(TAG, "mic didn't open");
     xSemaphoreGive(outLock);
-    pm_busy(PM_MIC, true);
-    if (esp_codec_dev_open(board_mic(), &FS) != ESP_CODEC_DEV_OK) ESP_LOGE(TAG, "mics didn't open");
-    esp_codec_dev_set_in_gain(board_mic(), 30.0f);       // the Muse SDK's default on this board
-    micOpen = true;
 }
 
 static void mic_close(void)
 {
     if (!micOpen || !pm_enabled()) return;
-    esp_codec_dev_close(board_mic());
+    xSemaphoreTake(outLock, portMAX_DELAY);
+    if (!sharedCodec) esp_codec_dev_close(board_mic());
     micOpen = false;
     pm_busy(PM_MIC, false);
+    xSemaphoreGive(outLock);
 }
 
 static void out_write(const int16_t *st, size_t frames)
 {
     xSemaphoreTake(outLock, portMAX_DELAY);
-    spk_open();
-    esp_codec_dev_write(board_speaker(), (void *)st, frames * 4);
+    if (spk_open()) {
+        board_amplifier(volume > 0);
+        esp_codec_dev_write(board_speaker(), (void *)st, frames * 4);
+    }
     lastOut = esp_timer_get_time();
     xSemaphoreGive(outLock);
 }
@@ -169,6 +184,7 @@ static void sfx_task(void *arg)
 void fig_sfx_gain(fig_sfx_t kind, float gain)
 {
     { extern void fig__leds_sfx(int kind); fig__leds_sfx(kind); }   // (an alarm's ring is also the lights')
+    { extern void fig__vibrate_sfx(int kind); fig__vibrate_sfx(kind); }
     if (!sfxQ || recOn || speechOn || kind < 0 || kind >= FIG_SFX_COUNT) return;
     if (gain < 0.25f) gain = 0.25f;
     if (gain > 2.5f) gain = 2.5f;
@@ -199,11 +215,15 @@ static void rec_task(void *arg)
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         if (chimeFirst) { chimeFirst = false; play_sfx(FIG_SFX_START, true, 1); }
         if (recOn) mic_open();
-        while (recOn) {
+        // The StopWatch captures on the same full-duplex port as playback. Drain any queued samples
+        // from before the recording and the ADC's power-on transient (four 20 ms blocks).
+        int settling = sharedCodec ? 4 : 0;
+        while (recOn && micOpen) {
             if (esp_codec_dev_read(board_mic(), st, CHUNK * 2 * sizeof(int16_t)) != ESP_CODEC_DEV_OK) { vTaskDelay(1); continue; }
+            if (settling) { settling--; x1 = st[2 * (CHUNK - 1)]; y1 = 0; continue; }
             int16_t mono[CHUNK];
             for (int i = 0; i < CHUNK; i++) {
-                float x = 0.5f * ((float)st[2 * i] + (float)st[2 * i + 1]);
+                float x = sharedCodec ? st[2 * i] : 0.5f * ((float)st[2 * i] + (float)st[2 * i + 1]);
                 float y = a * (y1 + x - x1);
                 x1 = x; y1 = y;
                 mono[i] = y > 32767 ? 32767 : y < -32768 ? -32768 : (int16_t)y;
@@ -229,6 +249,7 @@ void audio_init(void)
         ESP_LOGI(TAG, "no speaker or mics on this board: sounds are silent (the LEDs and the screen are the feedback)");
         return;
     }
+    sharedCodec = board_speaker() == board_mic();
     rec = heap_caps_malloc(AUDIO_RATE * MAX_SECONDS * 2, MALLOC_CAP_SPIRAM);
     if (!rec) ESP_LOGE(TAG, "no memory for the recording buffer: recordings come back empty");
     recDone = xSemaphoreCreateBinary();

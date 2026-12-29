@@ -2,7 +2,7 @@
 
 <p align="center">
 An open-source operating system for ESP32-S3 devices with a round touchscreen.<br>
-It runs on two boards, and the whole OS also runs in a simulator on your computer.
+It runs on three boards, and the whole OS also runs in a simulator on your computer.
 </p>
 
 <p align="center">
@@ -107,7 +107,7 @@ service, no account and no phone app.
 
 The protocol is in [link/SPEC.md](link/SPEC.md), with host libraries for Node and Python in [link/](link/).
 
-## Two boards
+## Boards
 
 <table>
 <tr>
@@ -122,12 +122,15 @@ The protocol is in [link/SPEC.md](link/SPEC.md), with host libraries for Node an
 </tr>
 </table>
 
-Both boards use an ESP32-S3 with 8 MB of PSRAM. Neither has a real-time clock or a vibration motor. The facts for each
-board are in `tools/figos/profiles/`. To install figOS on one, with ESP-IDF 5.5.2:
+The [M5Stack StopWatch (C152)](docs/stopwatch.md) has a 466 × 466 round AMOLED, two buttons, a BMI270,
+a speaker and microphone, a battery, a retained clock and vibration.
+
+All three boards use an ESP32-S3 with 8 MB of PSRAM. See `tools/figos/profiles/` for the board profiles.
+With ESP-IDF 5.5.2, name the board when flashing. The CrowPanel and StopWatch both have 16 MB of flash.
 
 ```bash
 bin/figos doctor --board      # checks ESP-IDF
-bin/figos-board flash         # builds for the board on USB (told apart by its flash size) and flashes it
+bin/figos-board --board m5stack-stopwatch flash  # or crowpanel-1.28 or waveshare-amoled-1.75c
 bin/figos-board wifi          # joins a Wi-Fi network over the same cable
 ```
 

@@ -1,4 +1,4 @@
-// The IMU service the QMI8658's acceleration and rotation for apps, at the rate each asks for, low-pass
+// The IMU service reports acceleration and rotation for apps, at the rate each asks for, low-pass
 // filtered, in the screen's axes. The sensor is powered only while an app has it started: start it when a screen that
 // needs it opens, stop it when it leaves (and in on_lock), so it's off when unused.
 //

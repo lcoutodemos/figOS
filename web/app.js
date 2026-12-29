@@ -1,6 +1,6 @@
 // The page: a release, a board, one of three installs. The decisions are in plan.js, Improv in improv.js.
 import { ESPLoader, Transport } from "./vendor/esptool-js-0.7.0.js";
-import { manifestProblems, releaseProblems, parseTable, assess, planFor } from "./plan.js";
+import { boardName, manifestProblems, releaseProblems, parseTable, installedBoard, assess, planFor } from "./plan.js";
 import { serialDevice, getState, getInfo, scan, provision, STATE } from "./improv.js";
 
 const $ = (id) => document.getElementById(id);
@@ -52,6 +52,7 @@ async function open(manifest, read) {
   if (wrong.length) throw new Error(wrong.join("; "));
   if (busy) throw new Error("An install is running. Open the release again when it has finished.");
   release = { manifest, files };
+  $("r-board").textContent = boardName(manifest);
   $("r-version").textContent = manifest.version;
   $("r-commit").textContent = manifest.commit;
   $("r-idf").textContent = manifest.idf;
@@ -99,6 +100,7 @@ $("pick").addEventListener("change", async (ev) => {
 function letGo() {
   const b = board;
   board = null;
+  $("model-label").hidden = true;
   for (const el of document.querySelectorAll(".mode button")) el.disabled = true;
   $("connect").disabled = !navigator.serial || !release;
   return b ? b.transport.disconnect().catch(() => {}) : Promise.resolve();
@@ -122,12 +124,25 @@ async function connect() {
     const size = await loader.detectFlashSize();
     const mb = /^(\d+)MB$/.exec(size ?? "");
     const flashMb = mb ? Number(mb[1]) : null;
-    const table = parseTable(await loader.readFlash(...TABLE));
-    return { loader, transport, chip, flashMb, table };
+    const bytes = await loader.readFlash(...TABLE);
+    if (bytes.length !== TABLE[1]) throw new Error("Incomplete partition table");
+    const table = parseTable(bytes);
+    const installed = await installedBoard(table, flashMb, (at, size) => loader.readFlash(at, size));
+    return { loader, transport, chip, flashMb, table, installed };
   } catch (e) {
     await transport.disconnect().catch(() => {});
     throw e;
   }
+}
+
+function allowed(mode) {
+  const report = board?.report;
+  return !busy && report?.[mode]?.open && (!report.confirmBoard || $("model-confirm").checked) &&
+    (mode !== "factory" || $("confirm").value.trim() === "erase");
+}
+
+function updateModes() {
+  for (const el of document.querySelectorAll(".mode")) el.querySelector("button").disabled = !allowed(el.dataset.mode);
 }
 
 function showBoard(b, report) {
@@ -136,13 +151,17 @@ function showBoard(b, report) {
   $("b-state").textContent = STATES[report.state];
   $("board-facts").hidden = false;
   note($("board-note"), report.refuse ?? "", report.refuse ? "warn" : "");
+  $("model-confirm").checked = false;
+  $("model-label").hidden = !report.confirmBoard;
+  $("model-name").textContent = boardName(release.manifest);
+  $("confirm").value = "";
   on("s-install", !report.refuse);
-for (const el of document.querySelectorAll(".mode")) {
+  for (const el of document.querySelectorAll(".mode")) {
     const m = report[el.dataset.mode], why = el.querySelector(".why");
     why.textContent = m?.why ?? "";
     why.hidden = !m?.why;
-    el.querySelector("button").disabled = !m?.open || el.dataset.mode === "factory";
   }
+  updateModes();
   face(report.refuse ? "Stopped" : "Connected", report.refuse ?? "Choose how to install", 0, report.refuse ? "bad" : "");
 }
 
@@ -162,14 +181,13 @@ $("connect").addEventListener("click", async () => {
   }
 });
 
-$("confirm").addEventListener("input", (ev) => {
-  const open = !busy && board?.report?.factory?.open && ev.target.value.trim() === "erase";
-  document.querySelector('.mode[data-mode="factory"] button').disabled = !open;
-});
+$("confirm").addEventListener("input", updateModes);
+$("model-confirm").addEventListener("change", updateModes);
 
 // ----- installing -----
 
 async function install(mode) {
+  if (!allowed(mode)) return;
   busy = true;
   const { loader, transport } = board, m = release.manifest, plan = planFor(mode, m);
   for (const b of document.querySelectorAll(".mode button, #connect, #wifi-connect")) b.disabled = true;

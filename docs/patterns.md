@@ -236,7 +236,7 @@ When the app runs something that outlives its screen (a timer, a session):
 - **Offer a tile** with the state and one action (Start, Pause).
 - **When it ends**, play the sound, and notify if the user isn't looking (see
   [Dialog, confirmation, notification or toast](#dialog-confirmation-notification-or-toast)). An alarm repeats louder with
-  `fig_sfx_gain` until the user acts, because the board has no vibration motor.
+  `fig_sfx_gain` until the user acts. On boards with vibration, alerts also follow the user's Vibration setting.
 - **Keep the screen on only while needed**, with the condition every frame: `fig_screen_keep_on(&APP, running && left <= 10)`.
 
 Reference: `apps/pomodoro`, `apps/timer`.

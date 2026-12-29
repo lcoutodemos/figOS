@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""figos-board: figOS on a board over USB: the Waveshare ESP32-S3-Touch-AMOLED-1.75C or the Elecrow CrowPanel 1.28".
+"""figos-board: figOS on a board over USB: the Waveshare ESP32-S3-Touch-AMOLED-1.75C, the Elecrow CrowPanel 1.28" or the M5Stack StopWatch.
 
 Every command takes --port PORT (or FIGOS_PORT=PORT): the board's USB port. With one board on USB it's found; with
 several the tools stop and ask, they never take the first. A command that fails exits nonzero. --board ID (or
-FIGOS_BOARD=ID: waveshare-amoled-1.75c, crowpanel-1.28) names the board; without it flash reads the chip's flash size
-(32 MB the 1.75C, 16 MB the CrowPanel) and builds for that board, each in its own folder (build, build-crowpanel).
+FIGOS_BOARD=ID) names the board. The 32 MB waveshare-amoled-1.75c is detected automatically. For a 16 MB
+board select --board crowpanel-1.28 or --board m5stack-stopwatch. Each board builds in its own folder.
 
   figos-board ports                the ports a board is on (macOS /dev/cu.usbmodem*, Linux /dev/ttyACM*, Windows COMn)
   figos-board flash [PROJECT]      build and flash an ESP-IDF project (figOS by default, or FIGOS_PROJECT / PROJECT:
@@ -378,8 +378,11 @@ def migrate_flash(board, bk, man, new, flash_args, flash_files, resume):
 
 def migrate(project, dry):
     b = idf_build(project)
+    why = boards.build_refusal(b, os.environ.get('FIGOS_BOARD'))
+    if why: sys.exit(why)
     fa = json.load(open(os.path.join(b, 'flasher_args.json')))
     new = parse_table(open(os.path.join(b, 'partition_table', 'partition-table.bin'), 'rb').read())
+    # Only the 32 MB layout has asset banks. Neither 16 MB board uses this migration.
     for need in ('sysrec', 'storage', 'coredump', 'assets_0', 'nvs', 'figstore'):
         if need not in new: sys.exit(f'the build table has no {need}: not layout 2 (partitions.csv)')
     reader_stop()

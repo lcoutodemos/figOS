@@ -18,6 +18,11 @@ An update needs the board's partition table to equal the release's. A board on a
 
 Tested browsers: none against a board yet. Web Serial exists in Chrome and Edge on macOS, Linux and Windows. It doesn't exist in Safari, Firefox or on phones.
 
+The released board name appears with the version. A 16 MB chip and layout 2-16 can belong to a CrowPanel
+or a StopWatch, so confirm the physical model before any write, even for an update. Changing the release
+clears that confirmation. If the installed figOS firmware carries a different model tag, the flasher
+stops before writing. Older firmware has no tag.
+
 ## Without a browser
 
 In the release folder:

@@ -5,7 +5,7 @@ and what is not built yet.
 
 ## Hardware limits
 
-Both boards:
+The Waveshare 1.75C and the CrowPanel:
 
 - **No real-time clock.** After power-on the device does not know the time until it gets it from Wi-Fi, from a
   computer over USB, or by hand (Settings › Date & time). Until then the clock says "Time not set". The Waveshare
@@ -18,6 +18,11 @@ Elecrow CrowPanel 1.28":
 
 - No motion sensor, speaker, microphones, battery or power chip. Apps that need them (Level, Tilt Maze, Notes) are
   left out of its launcher. There is no Turn off: the power menu offers Lock instead.
+
+M5Stack StopWatch:
+
+- The battery percentage is a voltage estimate. The M5PM1 does not report load current.
+- It shares a flash size and partition layout with the CrowPanel. Choose the exact model before writing firmware.
 
 Waveshare ESP32-S3-Touch-AMOLED-1.75C:
 
@@ -38,6 +43,11 @@ From the board profiles (`tools/figos/profiles/`):
   CrowPanel its estimates use the Waveshare's figures.
 - **CrowPanel: installing a WebAssembly app.** The runtime is in the CrowPanel firmware; installs over USB have been
   tested on the Waveshare board.
+
+- **StopWatch**. The first hardware tests used the CST820B revision. The alternate CST9217 has
+  report-decoder tests and still needs an on-device check. The simulator uses measured panel timing
+  and memory, with estimated draw costs. Current draw and runtime need a metered test.
+  See [StopWatch hardware checks](stopwatch.md) for what the board can measure.
 
 Tools and setup:
 

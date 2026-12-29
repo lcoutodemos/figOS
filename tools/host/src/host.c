@@ -386,6 +386,12 @@ static void run_line(char *line)
             if (!settings_get(key, have, sizeof have)) strcpy(have, "(not set)");
             ok = !strcmp(have, want); snprintf(got, sizeof got, "%s is %s", key, have);
         }
+        else if (!strcmp(what, "vibrations")) {
+            int want;
+            if (sscanf(v, "%d", &want) != 1) bad(line);
+            ok = host_vibrations == want;
+            snprintf(got, sizeof got, "%d vibration pulses", host_vibrations);
+        }
         else if (!strcmp(what, "leds")) {        // expect leds lit N | leds dark: how many of the board's LEDs are lit now
             int lit = host_leds_lit(), want = 0;
             if (!strncmp(v, "dark", 4)) want = 0;
@@ -682,6 +688,7 @@ static bool profile_load(const char *path)
     js[n] = 0;
     fclose(f);
     jstr(js, "id", prof.name, sizeof prof.name);
+    host_stopwatch = !strcmp(prof.name, "m5stack-stopwatch");
     jint(js, "width", &prof.w); jint(js, "height", &prof.h);
     jstr(js, "shape", prof.shape, sizeof prof.shape);
     jnum(js, "corner_px", &prof.corner);
@@ -736,7 +743,8 @@ static bool profile_load(const char *path)
                 { "\"touch\"", BOARD_CAP_TOUCH }, { "\"top\"", BOARD_CAP_TOP }, { "\"bottom\"", BOARD_CAP_BOTTOM },
                 { "\"knob\"", BOARD_CAP_KNOB }, { "\"imu\"", BOARD_CAP_IMU }, { "\"speaker\"", BOARD_CAP_SPEAKER },
                 { "\"mic\"", BOARD_CAP_MIC }, { "\"battery\"", BOARD_CAP_BATTERY }, { "\"power_off\"", BOARD_CAP_POWER_OFF },
-                { "\"leds\"", BOARD_CAP_LEDS }, { "\"te\"", BOARD_CAP_TE }, { "\"emissive\"", BOARD_CAP_EMISSIVE } };
+                { "\"leds\"", BOARD_CAP_LEDS }, { "\"te\"", BOARD_CAP_TE }, { "\"emissive\"", BOARD_CAP_EMISSIVE },
+                { "\"rtc\"", BOARD_CAP_RTC }, { "\"vibration\"", BOARD_CAP_VIBRATION } };
             host_caps = 0;
             for (int i = 0; i < (int)(sizeof CAPS / sizeof CAPS[0]); i++) if (strstr(list, CAPS[i].w)) host_caps |= CAPS[i].bit;
         }

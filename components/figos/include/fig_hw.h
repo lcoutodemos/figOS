@@ -2,7 +2,8 @@
 //
 // figOS runs on boards with different parts: the Waveshare 1.75C has two buttons, a motion sensor, a speaker, two mics
 // and a battery; the Elecrow CrowPanel 1.28 has a knob (a rotary encoder that is also its one button) and five LEDs,
-// and none of the others. A missing part is a normal state: ask fig_has, and leave out what can't work.
+// and none of the others. The StopWatch has two app buttons, an IMU, a speaker and mic, battery, RTC and vibration.
+// A missing part is a normal state: ask fig_has, and leave out what can't work.
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
@@ -20,10 +21,16 @@ typedef enum {
     FIG_HW_BATTERY = 1 << 7,
     FIG_HW_POWER_OFF = 1 << 8,
     FIG_HW_LEDS = 1 << 9,        // fig_leds_* below shows
+    FIG_HW_RTC = 1 << 10,        // a retained calendar used by Date & time
+    FIG_HW_VIBRATION = 1 << 11,  // haptic feedback for alerts
 } fig_hw_t;
 
 /// Whether the device has all of the parts in `hw` (FIG_HW_* or'ed).
 bool fig_has(uint32_t hw);
+
+/// Queue one vibration (up to 500 ms). A new pulse replaces the previous one, and 0 stops it.
+/// Silent while recording, when Vibration is off, or on a board without a motor.
+void fig_vibrate(unsigned ms);
 
 // ----- the knob (rotary input, as Wear's crown) -----
 //

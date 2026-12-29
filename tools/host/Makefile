@@ -268,6 +268,7 @@ test: $(TB)/figos-host
 	@$(MAKE) -s fuzz
 	@$(PYTHON) $(FIGOS)/tools/board/test_migrate.py
 	@$(PYTHON) -I $(FIGOS)/tools/board/test_tools.py
+	@if [ "$(ROOT)" = "$(FIGOS)" ]; then $(TB)/figos-host run scenarios-stopwatch/board.scn --profile $(FIGOS)/tools/figos/profiles/m5stack-stopwatch.json --out $(TB)/stopwatch --check; fi
 	./test.sh $(TB)
 	@if [ "$(ROOT)" = "$(FIGOS)" ]; then $(PYTHON) -I $(CURDIR)/test_sim_socket.py $(TB)/figos-host; fi   # the control socket: one simulator per socket
 	@if [ "$(ROOT)" = "$(FIGOS)" ]; then $(FIGOS)/tools/figos/test-template.sh; fi

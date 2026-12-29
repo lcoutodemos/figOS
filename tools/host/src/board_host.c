@@ -106,7 +106,8 @@ int host_led_n;
 #endif
 uint8_t host_leds[3 * 16];
 uint32_t board_caps(void) { return host_caps; }
-const char *board_name(void) { return host_caps & BOARD_CAP_KNOB ? "Elecrow CrowPanel 1.28\" Rotary Display" : "Waveshare ESP32-S3 Touch AMOLED 1.75\""; }
+bool host_stopwatch;
+const char *board_name(void) { return host_stopwatch ? "M5Stack StopWatch" : host_caps & BOARD_CAP_KNOB ? "Elecrow CrowPanel 1.28\" Rotary Display" : "Waveshare ESP32-S3 Touch AMOLED 1.75\""; }
 int board_knob_take(void) { int n = host_in.knob; host_in.knob = 0; return n; }
 bool board_knob_pressed(void) { return host_in.knob_down; }
 int board_led_count(void) { return host_caps & BOARD_CAP_LEDS ? host_led_n : 0; }
@@ -208,8 +209,16 @@ void host_sfx(int kind)
     size_t l = strlen(host_sfx_log);
     if (l < sizeof host_sfx_log - 16) snprintf(host_sfx_log + l, sizeof host_sfx_log - l, "%s%s", l ? " " : "", kind >= 0 && kind < 7 ? n[kind] : "?");
 }
-void fig_sfx(fig_sfx_t kind) { extern void fig__leds_sfx(int k); fig__leds_sfx(kind); if (!recording) host_sfx(kind); }
-void fig_sfx_gain(fig_sfx_t kind, float gain) { (void)gain; extern void fig__leds_sfx(int k); fig__leds_sfx(kind); if (!recording) host_sfx(kind); }
+int host_vibrations;
+void board_vibrate(unsigned ms) { if (ms) host_vibrations++; }
+void fig_sfx(fig_sfx_t kind)
+{
+    extern void fig__leds_sfx(int k), fig__vibrate_sfx(int k);
+    fig__leds_sfx(kind);
+    fig__vibrate_sfx(kind);
+    if (!recording) host_sfx(kind);
+}
+void fig_sfx_gain(fig_sfx_t kind, float gain) { (void)gain; fig_sfx(kind); }
 
 // ----- settings.h, console.h -----
 // (net.h: src/net_host.c)

@@ -31,6 +31,7 @@
       <li id="s-release">
         <h2>Release</h2>
         <dl id="release-facts" hidden>
+          <dt>Board</dt><dd id="r-board"></dd>
           <dt>Version</dt><dd id="r-version"></dd>
           <dt>Commit</dt><dd id="r-commit" class="mono"></dd>
           <dt>ESP-IDF</dt><dd id="r-idf" class="mono"></dd>
@@ -51,6 +52,10 @@
           <dt>Flash</dt><dd id="b-flash"></dd>
           <dt>On it now</dt><dd id="b-state"></dd>
         </dl>
+        <label id="model-label" hidden>
+          <input type="checkbox" id="model-confirm"> My device is the <strong id="model-name"></strong>
+          <span class="note">Two boards share this flash size. Check the model before installing.</span>
+        </label>
         <p id="board-note" class="note" hidden></p>
       </li>
 

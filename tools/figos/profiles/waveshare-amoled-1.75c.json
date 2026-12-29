@@ -2,7 +2,7 @@
   "id": "waveshare-amoled-1.75c",
   "name": "Waveshare ESP32-S3-Touch-AMOLED-1.75C",
   "supported": true,
-  "status": "supported: one of the two boards of figOS v0.1, with the CrowPanel 1.28",
+  "status": "supported: default board of figOS v0.1",
   "unverified": {
     "speaker": "no record of the sound being heard; to check on the board: console tone at volume 0, 7 and 10",
     "charging": "charging and VBUS never checked; to check: Settings > Battery with a battery fitted, cable in and out",

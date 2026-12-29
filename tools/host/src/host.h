@@ -44,6 +44,7 @@ bool host_leds_shown(void);                      // the board has LEDs (caps "le
 int host_leds_margin(float R);                   // the margin round the panel that holds them, for a glass of radius R (0: none)
 void host_leds_paint(uint8_t *rgb, uint32_t *argb, int W, int H, float cx, float cy, float R);
 int host_leds_lit(void);                         // how many are lit now
+extern int host_vibrations;                     // nonzero motor pulses since boot
 extern int host_sfx_total;            // fig_sfx calls that would sound, and their names in order
 extern char host_sfx_log[];
 void host_sfx(int kind);

@@ -40,6 +40,8 @@ bool fig_has(uint32_t hw)
     if (c & BOARD_CAP_BATTERY) have |= FIG_HW_BATTERY;
     if (c & BOARD_CAP_POWER_OFF) have |= FIG_HW_POWER_OFF;
     if (c & BOARD_CAP_LEDS) have |= FIG_HW_LEDS;
+    if (c & BOARD_CAP_RTC) have |= FIG_HW_RTC;
+    if (c & BOARD_CAP_VIBRATION) have |= FIG_HW_VIBRATION;
     return (have & hw) == hw;
 }
 

@@ -9,6 +9,7 @@
 
 #include "fig_os.h"
 #include "fig_clock.h"
+#include "fig_hw.h"
 #include "esp_heap_caps.h"
 #include "fig_circular.h"
 #include "fig_list.h"
@@ -137,12 +138,16 @@ static void dt_fill(void)
     if (at >= FIG_CLOCK_MIN) { struct tm st; localtime_r(&at, &st); fig__clock_hm(&st, when, sizeof when, true); }
     bool k = fig__clock_kept();
     const char *kept = k ? "Kept through a restart. " : "", *POWER = k ? " A power loss clears it." : " A restart keeps it; a power loss clears it.";
+    bool rtc = fig_has(FIG_HW_RTC);
+    if (rtc) POWER = " The built-in clock keeps time on battery.";
     switch (fig__clock_source()) {
+    case FIG_CLOCK_RTC: snprintf(D->facts, sizeof D->facts, "From the built-in clock. Wi-Fi checks the time when it connects."); break;
     case FIG_CLOCK_WIFI: snprintf(D->facts, sizeof D->facts, "%sFrom the internet over Wi-Fi, checked every hour.%s", kept, POWER); break;
     case FIG_CLOCK_COMPUTER: snprintf(D->facts, sizeof D->facts, "%sFrom the computer on USB. Wi-Fi replaces it when it connects.%s", kept, POWER); break;
     case FIG_CLOCK_HAND: snprintf(D->facts, sizeof D->facts, "%sSet by hand at %s. It can drift; Wi-Fi replaces it when it connects.%s", kept, when, POWER); break;
-    case FIG_CLOCK_UNKNOWN: snprintf(D->facts, sizeof D->facts, "Kept through a restart. A power loss clears it."); break;
-    default: snprintf(D->facts, sizeof D->facts, "This device has no clock battery, so a power loss clears the time. Wi-Fi sets it again, or set it below.");
+    case FIG_CLOCK_UNKNOWN: snprintf(D->facts, sizeof D->facts, "Kept through a restart.%s", POWER); break;
+    default: snprintf(D->facts, sizeof D->facts, "%s", rtc ? "The built-in clock needs setting. Connect to Wi-Fi or set the time below." :
+                      "This device has no clock battery, so a power loss clears the time. Wi-Fi sets it again, or set it below.");
     }
     snprintf(R->sub[ROW_TIME], sizeof R->sub[ROW_TIME], "%s", known ? hm : "Not set");
     snprintf(R->sub[ROW_DATE], sizeof R->sub[ROW_DATE], "%s", known ? D->date : "Not set");
@@ -200,7 +205,7 @@ void fig__datetime_row_line(char *out, size_t n)
     if (!fig__clock_now(&tm)) { snprintf(out, n, "Not set"); return; }
     char hm[16];
     fig__clock_hm(&tm, hm, sizeof hm, true);
-    static const char *const SRC[] = { "", "Wi-Fi", "Computer", "By hand", "Kept" };
+    static const char *const SRC[] = { "", "Wi-Fi", "Computer", "By hand", "Clock", "Kept" };
     int s = fig__clock_source();
     snprintf(out, n, "%s \xC2\xB7 %s", hm, SRC[s >= 0 && s <= FIG_CLOCK_UNKNOWN ? s : 0]);
 }

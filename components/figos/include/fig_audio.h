@@ -1,4 +1,4 @@
-// The mics and the speaker, both at 16 kHz mono 16-bit (the codecs run two channels; the mics are averaged and the
+// The mics and the speaker, both at 16 kHz mono 16-bit (the codecs run two channels; the mic channels are averaged on dual-mic boards and the
 // speaker gets the same sample on both).
 #pragma once
 #include <stdbool.h>
@@ -12,5 +12,5 @@
 typedef enum { FIG_SFX_CLICK, FIG_SFX_START, FIG_SFX_SUCCESS, FIG_SFX_FAILURE, FIG_SFX_ARMED, FIG_SFX_NOTIFY, FIG_SFX_ALARM, FIG_SFX_COUNT } fig_sfx_t;
 void fig_sfx(fig_sfx_t kind);
 /// The same at a gain (0.25…2.5 of the usual level; the speaker's volume still scales it): a sound that
-/// escalates (an alarm repeated louder, since the board has no vibration motor).
+/// escalates (for example, an alarm repeated louder). Alerts can also vibrate on boards with a motor.
 void fig_sfx_gain(fig_sfx_t kind, float gain);

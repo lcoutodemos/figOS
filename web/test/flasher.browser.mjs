@@ -16,7 +16,10 @@ const SITE = "http://localhost:8123/";        // localhost is a secure context, 
 
 // a release folder from a real board's manifest (test/fixtures), its images replaced by bytes of the same sizes
 function release(dir, board, { firmware = 1, tableOf = (p) => p } = {}) {
-  const m = JSON.parse(readFileSync(new URL(`fixtures/${board}.json`, import.meta.url)));
+  // The StopWatch uses the CrowPanel's 16 MB layout. Generate its test images below.
+  const fixture = board === "m5stack-stopwatch" ? "crowpanel-1.28" : board;
+  const m = JSON.parse(readFileSync(new URL(`fixtures/${fixture}.json`, import.meta.url)));
+  if (board !== fixture) m.board = { ...m.board, id: board, name: "M5Stack StopWatch (C152)" };
   mkdirSync(dir, { recursive: true });
   for (const i of m.images) {
     let bytes;
@@ -39,6 +42,7 @@ function release(dir, board, { firmware = 1, tableOf = (p) => p } = {}) {
 const tmp = mkdtempSync(join(tmpdir(), "figos-flasher-"));
 const ws = release(join(tmp, "ws"), "waveshare-amoled-1.75c", { firmware: 1 });
 release(join(tmp, "crow"), "crowpanel-1.28", { firmware: 2 });
+const watch = release(join(tmp, "watch"), "m5stack-stopwatch", { firmware: 3 });
 release(join(tmp, "bad"), "waveshare-amoled-1.75c", { tableOf: (ps) => ps.map((p) => (p.label === "nvs" ? { ...p, size: 0x5000 } : p)) });
 
 const FAKE = `
@@ -48,8 +52,11 @@ export class Transport {
 }
 export class ESPLoader {
   async main() { return "ESP32-S3 (QFN56)"; }
-  async detectFlashSize() { return "32MB"; }
-  async readFlash() { return new Uint8Array(0xc00).fill(0xff); }         // a blank board
+  async detectFlashSize() { return window.__size ?? "32MB"; }
+  async readFlash(at, size) {
+    if (at === 0x20120 && size === 32) return new TextEncoder().encode("figOS:m5stack-stopwatch".padEnd(32, "\\0"));
+    return window.__table ? Uint8Array.from(window.__table) : new Uint8Array(0xc00).fill(0xff);
+  }
   async eraseFlash() { window.__log.push("erase"); await new Promise((r) => (window.__eraseDone = r)); }
   async writeFlash(o) { window.__writes = o.fileArray.map((f) => [f.address, f.data.length, f.data[0]]); }
   async flashMd5sum(addr) { return window.__md5[addr]; }
@@ -165,6 +172,58 @@ const disabled = (p, sel) => p.evaluate((s) => document.querySelector(s).disable
   await p.waitForFunction(() => document.getElementById("release-note").textContent.includes("partition table")).catch(() => {});
   ok(/isn't the one its manifest describes/.test(await p.textContent("#release-note")) && await p.evaluate(() => document.getElementById("release-facts").hidden),
     "a release whose partition table isn't its manifest's is refused");
+  await p.close();
+}
+{
+  const p = await page();
+  await p.goto(SITE + "?manifest=releases/none/manifest.json");
+  await p.waitForFunction(() => !document.getElementById("pick-label").hidden);
+  await p.setInputFiles("#pick", join(tmp, "crow"));
+  await p.evaluate(() => { window.__size = "16MB"; });
+  await p.click("#connect");
+  await p.waitForSelector("#model-confirm");
+  const install = '.mode[data-mode="install"] button', factory = '.mode[data-mode="factory"] button';
+  await p.fill("#confirm", "erase");
+  ok(await disabled(p, install) && await disabled(p, factory), "a 16 MB board needs its model confirmed even for a factory install");
+  await p.check("#model-confirm");
+  ok(!(await disabled(p, install)) && !(await disabled(p, factory)), "the named model unlocks the selected release");
+  ok(await disabled(p, '.mode[data-mode="update"] button'), "a blank board cannot update");
+  await p.uncheck("#model-confirm");
+  ok(await disabled(p, install) && await disabled(p, factory), "withdrawing model confirmation disables writes");
+  await p.check("#model-confirm");
+  await p.setInputFiles("#pick", join(tmp, "watch"));
+  await p.waitForFunction(() => /StopWatch/.test(document.getElementById("model-name").textContent));
+  ok(await disabled(p, install) && await disabled(p, factory), "changing to another 16 MB model clears both confirmations");
+  await p.evaluate((m) => { window.__md5 = Object.fromEntries(m.images.map((i) => [i.offset, i.md5])); }, watch);
+  await p.check("#model-confirm");
+  ok(!(await disabled(p, install)) && await disabled(p, factory), "confirming the StopWatch does not also confirm factory erase");
+  await p.click(install);
+  await p.waitForFunction(() => window.__log.includes("erase"));
+  await p.evaluate(() => window.__eraseDone());
+  await p.waitForFunction(() => /Installed/.test(document.getElementById("install-note").textContent));
+  const written = await p.evaluate(() => window.__writes);
+  ok(written.length === 4 && written.some(([off, n, byte]) => off === 0x20000 && byte === 3),
+     "the StopWatch install writes and checks the chosen images");
+  await p.close();
+}
+{
+  const p = await page();
+  await p.goto(SITE + "?manifest=releases/none/manifest.json");
+  await p.waitForFunction(() => !document.getElementById("pick-label").hidden);
+  await p.setInputFiles("#pick", join(tmp, "watch"));
+  const table = watch.images.find((i) => i.offset === 0x8000);
+  await p.evaluate((bytes) => { window.__size = "16MB"; window.__table = bytes; },
+                   [...readFileSync(join(tmp, "watch", table.path))]);
+  await p.click("#connect");
+  await p.waitForSelector("#model-confirm");
+  const update = '.mode[data-mode="update"] button';
+  ok(await disabled(p, update), "a matching layout alone cannot authorize an update");
+  await p.check("#model-confirm");
+  ok(!(await disabled(p, update)), "confirming the model enables the update");
+  await p.setInputFiles("#pick", join(tmp, "crow"));
+  await p.waitForFunction(() => window.__log.includes("disconnect"));
+  ok(/different board/.test(await p.textContent("#board-note")) && await disabled(p, update) &&
+     await p.evaluate(() => !window.__writes && !window.__log.includes("erase")), "a conflicting model blocks every write on a release change");
   await p.close();
 }
 await browser.close();

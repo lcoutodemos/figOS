@@ -1,0 +1,60 @@
+wait 0.6
+open stopwatch
+wait 0.6
+expect app stopwatch
+button top press
+wait 1.0
+shot stopwatch-running
+button bottom press
+wait 0.9
+expect screen apps
+press top
+wait 0.9
+drag 233 20 233 380 0.25
+wait 0.8
+tap 233 270
+wait 0.9
+expect screen settings
+shot settings
+drag 233 320 233 85 0.45
+wait 0.9
+shot vibration
+tap 330 360
+wait 0.6
+expect setting vibrate 0
+shot vibration-off
+expect vibrations 0
+notify timer Quiet|Vibration off
+wait 5
+expect vibrations 0
+tap 330 360
+wait 0.6
+expect setting vibrate 1
+expect vibrations 1
+notify timer Done|Vibration on
+wait 0.3
+expect vibrations 2
+wait 5
+button bottom double
+wait 0.8
+button top press
+wait 0.8
+shot awake
+# The watch's two buttons are side by side, with the tour using their colours.
+home
+wait 0.8
+tour
+wait 0.8
+expect text Swipe up for apps
+swipe up
+wait 1.5
+tap 233 135
+wait 1.5
+swipe back
+wait 1.5
+expect text Press yellow A
+shot key-a
+button top press
+wait 1.5
+expect text Press blue B
+shot key-b

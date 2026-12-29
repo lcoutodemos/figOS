@@ -7,15 +7,15 @@ FIGOS_IDF_BUILD_DIR: the build folder (idf.py -B), e.g. one of its own for a bui
 
 A board with no figOS partition table yet (the first flash: its factory firmware is overwritten) is flashed only after
 the chip, its flash size, the board it is flashed as and what is overwritten are printed and `yes` is typed;
-FIGOS_YES=1 (figos-board flash --yes) answers for you. A board that already has figOS's table is flashed without asking.
+FIGOS_YES=1 (figos-board flash --yes) answers for you. It never overrides a conflicting installed model.
 
-Exits 0 when the board has the firmware; 1 on a build or flash failure; 2 several boards, 3 no board, 4 a chip too small,
+Exits 0 when the board has the firmware; 1 on a build or flash failure; 2 several boards, 3 no board, 4 incompatible board,
 5 a first flash not confirmed.
 FIGOS_NO_READER=1 (tools/board/test_tools.py): the serial reader is left alone, neither stopped nor started.
 
   tools/board/flash.py [PROJECT]          (bin/figos-board flash runs it; tools/board/flash.sh is the same)
 """
-import hashlib, importlib.util, json, os, re, shutil, subprocess, sys, time
+import hashlib, importlib.util, json, os, re, shutil, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _spec = importlib.util.spec_from_file_location('figos_boards', os.path.join(HERE, 'boards.py'))
@@ -79,18 +79,25 @@ def flash_parts(B):
     return [(lines[i], lines[i + 1]) for i in range(len(lines) - 1) if re.fullmatch(r'0x[0-9a-fA-F]+', lines[i])]
 
 
-def confirm_first_flash(esptool, env, B, fid, board):
-    """Reads the board's partition table (the chip still in its loader after flash_id); with no figOS table, says what
-    flashing overwrites and asks for `yes`. Returns when flashing may go on; leaves otherwise."""
-    path = os.path.join(D, 'board-table.bin')
-    try: os.remove(path)
-    except OSError: pass
-    r = subprocess.run(esptool + ['-p', PORT, '-b', '921600', '--before', 'no_reset', '--after', 'no_reset',
-                                  'read_flash', '0x8000', '0xc00', path], env=env, capture_output=True, text=True, errors='replace')
-    log_to('read-table.log', r)
-    try: table = open(path, 'rb').read() if r.returncode == 0 else None
-    except OSError: table = None
-    if table is not None and boards.has_figos_table(table): return
+def check_install(esptool, env, B, fid, board, need):
+    """Check the installed model in the loader, or ask before overwriting factory firmware."""
+    def read(offset, size):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'read.bin')
+            r = subprocess.run(esptool + ['-p', PORT, '-b', '921600', '--before', 'no_reset', '--after', 'no_reset',
+                                          'read_flash', hex(offset), hex(size), path], env=env, capture_output=True, text=True, errors='replace')
+            log_to('read-table.log' if offset == 0x8000 else 'read-model.log', r)
+            try: data = open(path, 'rb').read() if r.returncode == 0 else b''
+            except OSError: return None
+            return data if len(data) == size else None
+
+    table = read(0x8000, 0xc00)
+    offsets = boards.table_offsets(table or b'')
+    if board and len(boards.boards_for_mb(need)) > 1:
+        if table is None: return 'Could not read the partition table. Nothing was written.'
+        if 'figstore' in offsets and 'ota_0' in offsets:
+            return boards.installed_refusal(board, offsets['ota_0'], read)
+    if 'figstore' in offsets: return
     mb = boards.detected_mb(fid)
     bid = board or boards.DEFAULT_BOARD
     print('\nThis board has no figOS partition table yet' if table is not None else
@@ -128,21 +135,25 @@ def main():
     if not idf_py: leave(1, 'ESP-IDF\'s environment has no idf.py: bin/figos doctor says what\'s wrong')
     esptool = [py, '-m', 'esptool', '--chip', 'esp32s3']
     # The board: FIGOS_BOARD (figos-board --board), else the one on USB, told apart by its flash chip (the 1.75C's 32 MB,
-    # the CrowPanel's 16 MB), read once here and restarted; a project without boards builds its own
+    # two 16 MB boards need an explicit choice), read once here and restarted; a project without boards builds its own
     board = os.environ.get('FIGOS_BOARD')
     if board and board not in boards.supported_boards():
         leave(1, f'FIGOS_BOARD {board}: no such board ({", ".join(boards.supported_boards())})')
-    if not board and boards.project_has_boards(PROJECT) and PORT:
+    multi = boards.project_has_boards(PROJECT)
+    if multi and not board and PORT:
         r = subprocess.run(esptool + ['-p', PORT, '-b', '921600', '--before', 'default_reset', '--after', 'hard_reset',
                                       '--connect-attempts', '3', 'flash_id'], env=env, capture_output=True, text=True, errors='replace')
         mb = boards.detected_mb(log_to('flash-id.log', r)) if r.returncode == 0 else None
         board = boards.board_for_mb(mb)
         if board: print(f'the board: {boards.board_name(board)} ({mb:g} MB of flash)', flush=True)
+        elif boards.boards_for_mb(mb):
+            choices = ' or '.join('--board ' + b for b in boards.boards_for_mb(mb))
+            leave(boards.EXIT_FLASH_SIZE, f'{mb:g} MB matches several boards. Choose {choices}. Nothing was written.')
         elif mb: leave(1, f'a board with {mb:g} MB of flash is none figOS supports: --board ID names one ({", ".join(boards.supported_boards())})')
-        else: print('  flash: the board couldn\'t be told from its chip: building for the default one', flush=True)
+        else: leave(1, 'cannot identify the flash size. Select --board ID explicitly. Nothing was written.')
     if board: env['FIGOS_BOARD'] = board
     # FIGOS_IDF_BUILD_DIR: absolute, or relative to the project (idf.py runs there), made absolute once for every use
-    # below; else each board its own (build, build-crowpanel-1.28)
+    # below; else each board its own (build, build-crowpanel, build-m5stack-stopwatch)
     bdir = os.environ.get('FIGOS_IDF_BUILD_DIR')
     if not bdir and board and board != boards.DEFAULT_BOARD: bdir = os.path.basename(boards.board_build_dir(PROJECT, board))
     B = os.path.join(PROJECT, bdir) if bdir else os.path.join(PROJECT, 'build')
@@ -154,6 +165,8 @@ def main():
         if re.search(r' error|error:|FAILED|fatal|Project build complete', l): print(l)
     if r.returncode or not os.path.isfile(os.path.join(B, 'flash_args')):
         leave(1, 'the build failed: nothing flashed (an older build is never written)')
+    why = boards.build_refusal(B, board)
+    if why: leave(1, why)
     # Flashed through the USB-JTAG unit's own reset first (--before usb_reset: it reaches a board whose firmware crashes
     # or loops at boot, with no button held), then the classic DTR/RTS reset, a few rounds each: download mode by hand is
     # the last resort, not the way (design/os/foundation.md, "Recovering a board over USB"). The chip's size is read
@@ -176,18 +189,22 @@ def main():
                 # nothing is written without this attempt's size check
                 print(f'  flash: the chip couldn\'t be read with --before {before} (round {rnd}); trying again')
                 continue
-            why = boards.flash_refusal(boards.detected_mb(fid), boards.needed_mb(json.load(open(os.path.join(B, 'flasher_args.json')))))
+            have = boards.detected_mb(fid)
+            need = boards.needed_mb(json.load(open(os.path.join(B, 'flasher_args.json'))))
+            why = boards.flash_refusal(have, need)
+            if not why and multi and not board and len(boards.boards_for_mb(have)) > 1:
+                why = 'Several boards share this flash size. Select --board ID explicitly. Nothing was written.'
+            m = re.search(r'MAC:\s*([0-9a-f:]{17})', fid, re.I)
+            mac = m.group(1).lower() if m else None
+            if not why and (mac is None or mac != confirmed_mac):
+                if confirmed_mac is not None: print('  flash: another board is on the port now: checking it again')
+                why = check_install(esptool, env, B, fid, board, need)
+                confirmed_mac = mac
+                if mac is None: confirmed_mac = object()   # (no MAC printed: asked again on every attempt)
             if why:
                 print(why, file=sys.stderr)
                 subprocess.run(esptool + ['-p', PORT, '--before', 'no_reset', '--after', 'hard_reset', 'read_mac'], env=env, capture_output=True)
                 leave(boards.EXIT_FLASH_SIZE)
-            m = re.search(r'MAC:\s*([0-9a-f:]{17})', fid, re.I)
-            mac = m.group(1).lower() if m else None
-            if mac is None or mac != confirmed_mac:
-                if confirmed_mac is not None: print('  flash: another board is on the port now: checking it again')
-                confirm_first_flash(esptool, env, B, fid, board)
-                confirmed_mac = mac
-                if mac is None: confirmed_mac = object()   # (no MAC printed: asked again on every attempt)
             r = subprocess.run(esptool + ['-p', PORT, '-b', '921600', '--before', before, '--after', 'hard_reset',
                                           '--connect-attempts', '3', 'write_flash', '@flash_args'], cwd=B, env=env,
                                capture_output=True, text=True, errors='replace')

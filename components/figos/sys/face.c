@@ -1522,7 +1522,8 @@ void fig_face_app_request(const fig_app_t *app, void (*on_answer)(bool yes))
     ask.app = app; ask.cb = on_answer;
     char title[64], text[160];
     snprintf(title, sizeof title, "Use %s as the face?", app->name);
-    snprintf(text, sizeof text, "Home and the top button open %s. Change it in Settings, Apps.", app->name);
+    const char *key = BOARD_IS_STOPWATCH ? "yellow A" : "the top button";
+    snprintf(text, sizeof text, "Home and %s open %s. Change it in Settings, Apps.", key, app->name);
     fig_alert_open(&(fig_alert_t){ .app = NULL, .icon = FIG_ICON_APPS, .title = title, .text = text, .on_confirm = ask_yes, .on_dismiss = ask_no });
 }
 

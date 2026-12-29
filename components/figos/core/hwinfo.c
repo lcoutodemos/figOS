@@ -1,7 +1,7 @@
 // The board's hardware, measured from the console (design/os/foundation.md, roadmap 1a):
 //   flash                 the flash chip's JEDEC id and physical size, the partition table as the chip has it
 //   i2c                   every address that answers on the shared I2C bus
-//   rtc                   the PCF85063 RTC: present, its oscillator, its time; `rtc int` looks for the GPIO its INT
+//   rtc                   RX8130CE on the StopWatch, otherwise probe the PCF85063. `rtc int` looks for the GPIO its INT
 //                         line reaches (a 2 s countdown timer with its interrupt on, every free GPIO read before and
 //                         after)
 //   flashbench            the time each flash operation holds the caches off (sector and block erase, page and sector
@@ -29,6 +29,11 @@
 #include "soc/io_mux_reg.h"
 #include "soc/soc.h"
 
+#ifdef FIG_BOARD_ID
+// ESP-IDF places this right after esp_app_desc_t, at app offset 0x120 (24 + 8 + 256).
+const char figos_board_tag[32] __attribute__((section(".rodata_custom_desc"))) = "figOS:" FIG_BOARD_ID;
+#endif
+
 static void cmd_flash(const char *a, const char *b)
 {
     uint32_t id = 0, phys = 0;
@@ -55,6 +60,15 @@ static void cmd_i2c(const char *a, const char *b)
     printf("\n");
 }
 
+#ifdef FIG_BOARD_STOPWATCH
+static void cmd_rtc(const char *a, const char *b)
+{
+    time_t t;
+    if (!(board_caps() & BOARD_CAP_RTC)) printf("@RTC absent (0x32)\n");
+    else if (!board_rtc_read(&t)) printf("@RTC RX8130CE invalid or stopped\n");
+    else printf("@RTC RX8130CE %lld UTC, system delta %lld s\n", (long long)t, (long long)(time(NULL) - t));
+}
+#else
 // ----- the PCF85063 (0x51) -----
 
 static i2c_master_dev_handle_t rtc;
@@ -113,6 +127,8 @@ static void cmd_rtc(const char *a, const char *b)
     }
     printf(n ? "\n" : " none (INT reaches no free GPIO)\n");
 }
+
+#endif
 
 // ----- flash stalls -----
 

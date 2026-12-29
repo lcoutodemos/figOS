@@ -17,7 +17,7 @@ REPLACED_ON_UPDATE = {'otadata', 'ota_0', 'ota_1'}
 LICENCES = ['components/figos/assets/fonts/OFL.txt', 'components/figos/assets/fonts/TRADEMARKS.md', 'components/figos/assets/MonaSans-OFL.txt',
             'components/figos/assets/MonaspaceNeon-OFL.txt', 'components/figos/ui/APACHE-2.0.txt', 'tools/host/third_party/cJSON/LICENSE',
             'NOTICE', 'components/figos/third_party/qrcodegen/LICENSE.txt', 'components/figos/third_party/monocypher/LICENCE.md',
-            'components/wamr/wamr/LICENSE']
+            'components/wamr/wamr/LICENSE', 'components/figos/third_party/bmi270/LICENSE']
 TYPES = {0: 'app', 1: 'data'}
 
 
@@ -72,12 +72,27 @@ def make(build, out, merged, tag=None, board=BOARD):
     if tag and tag != f'v{version}': sys.exit(f'the tag {tag} is not v{version} (components/figos/core/fig_version.h)')
     fa = json.load(open(os.path.join(build, 'flasher_args.json')))
     desc = json.load(open(os.path.join(build, 'project_description.json')))
+    # The two 16 MB targets share a layout. Check build identity before naming the release.
+    marker = os.path.join(build, 'figos-board.txt')
+    if os.path.exists(marker):
+        if open(marker).read().strip() != board: sys.exit('the selected board does not match the firmware build')
+    elif board == 'm5stack-stopwatch':
+        sys.exit('missing figos-board.txt: rebuild for m5stack-stopwatch')
+    prof = json.load(open(os.path.join(ROOT, f'tools/figos/profiles/{board}.json')))
+    fs = fa['flash_settings']
+    if not prof.get('supported') or fs.get('flash_size') != f"{prof['soc']['flash_mb']}MB":
+        sys.exit('the selected board does not match the firmware flash size')
     pv = desc.get('project_version', '')
     commit = pv.split('+', 1)[1] if '+' in pv else 'unknown'
     if tag and commit.endswith('-dirty'): sys.exit(f'a release is built from a clean checkout; this build is {pv}')
-    # one folder per board, so the two boards' releases sit side by side; the inputs are checked before it is replaced
+    # one folder per board, so the boards' releases sit side by side; the inputs are checked before it is replaced
     dest = os.path.join(out, f'figos-{version}-{board}')
     if not os.path.isfile(merged): sys.exit(f'{merged} is missing: run idf.py merge-bin first')
+    # A previous merge can have the same partition layout and target a different board.
+    mdata = open(merged, 'rb').read()
+    app = open(os.path.join(build, fa['app']['file']), 'rb').read()
+    offset = int(fa['app']['offset'], 16)
+    if mdata[offset:offset + len(app)] != app: sys.exit('stale merged application: run idf.py merge-bin again')
     shutil.rmtree(dest, ignore_errors=True)
     os.makedirs(dest)
     names = {v['file']: k for k, v in fa.items() if isinstance(v, dict) and 'file' in v}
@@ -98,7 +113,6 @@ def make(build, out, merged, tag=None, board=BOARD):
         for p in kept:
             if im['offset'] < p['offset'] + p['size'] and p['offset'] < im['offset'] + im['size']:
                 sys.exit(f'{im["name"]} overlaps {p["label"]}, which an update keeps')
-    mdata = open(merged, 'rb').read()
     mname = f'figos-{version}-{board}-merged.bin'
     shutil.copyfile(merged, os.path.join(dest, mname))
     args = ' '.join(fa.get('write_flash_args', []))
@@ -112,8 +126,6 @@ def make(build, out, merged, tag=None, board=BOARD):
         shutil.copyfile(src, os.path.join(ddest, os.path.basename(src)))
         debug.append({'path': os.path.basename(src), 'sha256': sha256(open(src, 'rb').read())})
     open(os.path.join(dest, 'NOTICES.txt'), 'w').write(notices())
-    prof = json.load(open(os.path.join(ROOT, f'tools/figos/profiles/{board}.json')))
-    fs = fa['flash_settings']
     manifest = {
         'schema': 1, 'product': 'figOS', 'version': version, 'commit': commit, 'idf': desc.get('git_revision', ''),
         'board': {'id': board, 'name': prof['name'], 'chip': 'ESP32-S3', 'flash_mb': prof['soc']['flash_mb']},

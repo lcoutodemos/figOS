@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { manifestProblems, releaseProblems, parseTable, assess, planFor } from "../plan.js";
+import { manifestProblems, releaseProblems, parseTable, installedBoard, assess, planFor } from "../plan.js";
 
 const sha = "a".repeat(64), md5 = "b".repeat(32);
 const partitions = [
@@ -10,7 +10,7 @@ const partitions = [
 ];
 const image = (name, offset, size) => ({ name, path: `${name}.bin`, offset, size, padded_size: size + ((4 - size % 4) % 4), sha256: sha, md5 });
 const manifest = (o = {}) => ({
-  schema: 1, product: "figOS", version: "0.1.0", board: { chip: "ESP32-S3", flash_mb: 32 }, partitions, kept_on_update: ["nvs", "figstore"],
+  schema: 1, product: "figOS", version: "0.1.0", board: { id: "waveshare-amoled-1.75c", chip: "ESP32-S3", flash_mb: 32 }, partitions, kept_on_update: ["nvs", "figstore"],
   images: [image("firmware", 0x20000, 1000), image("bootloader", 0, 100), image("partition-table", 0x8000, 3072), image("otadata", 0xf000, 0x2000)], ...o,
 });
 const table = (parts) => {
@@ -92,7 +92,7 @@ test("images never erase each other: every layout of three on a small flash", ()
       for (let b = i.offset; b < end; b++) owner.set(b, k);
     }
     const expected = !clobbered && ims.every((i) => i.offset % SECTOR === 0);
-    const m = { schema: 1, product: "figOS", version: "x", board: { chip: "ESP32-S3", flash_mb: 16 }, partitions: [], kept_on_update: [], images: ims };
+    const m = { schema: 1, product: "figOS", version: "x", board: { id: "crowpanel-1.28", chip: "ESP32-S3", flash_mb: 16 }, partitions: [], kept_on_update: [], images: ims };
     const got = !manifestProblems(m).some((p) => /overlaps|sector/.test(p));
     assert.equal(got, expected, JSON.stringify(ims.map((i) => [i.offset, i.size])));
     n++;
@@ -125,7 +125,7 @@ test("an unknown flash size offers nothing that erases the chip", () => {
   assert.ok(assess(manifest(), board({ flashMb: null, table: partitions })).update.open);
 });
 test("another supported board's release is refused", () => {
-  const crow = manifest({ board: { chip: "ESP32-S3", flash_mb: 16 } });
+  const crow = manifest({ board: { id: "crowpanel-1.28", chip: "ESP32-S3", flash_mb: 16 } });
   const a = assess(crow, board({ flashMb: 32 }));
   assert.equal(a.state, "other-board");
   assert.match(a.refuse, /CrowPanel.*Waveshare/);
@@ -154,4 +154,38 @@ test("what each mode writes", () => {
   assert.deepEqual(planFor("update", m).images.map((i) => i.offset), [0, 0x8000, 0xf000, 0x20000]);
   assert.ok(!planFor("update", m).images.some((i) => i.path === "merged.bin"));
   assert.throws(() => planFor("other", m));
+});
+
+test("two 16 MB boards require model confirmation for installs and updates", () => {
+  for (const id of ["crowpanel-1.28", "m5stack-stopwatch"]) {
+    const m = { ...real[1], board: { ...real[1].board, id } };
+    assert.deepEqual(manifestProblems(m), []);
+    const blank = assess(m, board({ flashMb: 16 }));
+    assert.ok(blank.install.open && blank.factory.open && blank.confirmBoard);
+    const installed = assess(m, board({ flashMb: 16, table: m.partitions }));
+    assert.ok(installed.update.open && installed.confirmBoard);
+    assert.equal(assess(m, board({ flashMb: 32 })).state, "other-board");
+  }
+  assert.equal(assess(manifest(), board()).confirmBoard, false);
+  for (const id of [undefined, "unknown", "waveshare-amoled-1.75c"])
+    assert.match(problems({ board: { id, chip: "ESP32-S3", flash_mb: 16 } }), /no supported board/);
+});
+
+test("the installed model and the release image must agree with the selected board", async () => {
+  const m = real[1], app = m.images.find((i) => i.offset === 0x20000);
+  const image = new Uint8Array(0x140), read = (at, n) => image.slice(at - app.offset, at - app.offset + n);
+  const files = new Map([["partition-table.bin", table(m.partitions)], [app.path, image]]);
+  assert.equal(await installedBoard(m.partitions, 16, read), null);
+  await assert.rejects(installedBoard(m.partitions, 16, () => new Uint8Array(1)));
+  for (const id of ["crowpanel-1.28", "m5stack-stopwatch"]) {
+    image.fill(0).set(new TextEncoder().encode("figOS:" + id), 0x120);
+    const installed = await installedBoard(m.partitions, 16, read);
+    assert.equal(installed, id);
+    assert.equal(releaseProblems(m, files).length, id === m.board.id ? 0 : 1);
+    const device = board({ flashMb: 16, table: m.partitions, installed });
+    for (const target of ["crowpanel-1.28", "m5stack-stopwatch"]) {
+      const report = assess({ ...m, board: { ...m.board, id: target } }, device);
+      assert.equal(report.state, id === target ? "figos" : "other-board");
+    }
+  }
 });

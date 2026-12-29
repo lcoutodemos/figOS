@@ -673,9 +673,9 @@ static void cmd_crash(const char *a, const char *b)
     if (!a) { printf("@ERR crash panic|boot|irq|freeze|app ID [hang] [start]|off\n"); return; }
     if (!strcmp(a, "panic")) { printf("@OK crash panic\n"); fflush(stdout); abort(); }
     if (!strcmp(a, "off")) { rtc.crash_test = CT_NONE; rtc.crash_start = 0; printf("@OK crash off\n"); return; }
-    if (!strcmp(a, "freeze")) {                    // the next boot stops dead right after the PMU guard, unwatched: only
-        rtc.crash_test = CT_FREEZE;                // holding the top button 10 s (the guard's power-off) gets out of it
-        printf("@OK crash freeze (restarting; then hold the top button 10 s to turn it off)\n"); fflush(stdout); esp_restart();
+    if (!strcmp(a, "freeze")) {                    // the next boot stops dead right after the PMU guard
+        rtc.crash_test = CT_FREEZE;
+        printf("@OK crash freeze (restarting, then use the hardware reset or power control)\n"); fflush(stdout); esp_restart();
     }
     if (!strcmp(a, "irq")) {                       // interrupts off and a spin: the interrupt watchdog's reset
         printf("@OK crash irq\n"); fflush(stdout); rtc.crash_test = CT_NONE;
@@ -704,7 +704,7 @@ void recovery_freeze_test(void)
 {
     if (rtc.magic != RTC_MAGIC || rtc.crash_test != CT_FREEZE) return;
     rtc.crash_test = CT_NONE;                      // (once: a reset gets out of it)
-    ESP_LOGW(TAG, "test: frozen at boot, unwatched; hold the top button 10 s");
+    ESP_LOGW(TAG, "test: frozen at boot, use the hardware reset or power control");
 #ifndef HOST
     esp_task_wdt_delete(NULL);
     for (;;) vTaskDelay(pdMS_TO_TICKS(1000));

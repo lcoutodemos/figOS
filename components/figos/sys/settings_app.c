@@ -2,6 +2,7 @@
 // list of the device's settings, each opening its own screen.
 #include "fig_os.h"
 #include "fig_hw.h"
+#include "audio.h"
 #include "board.h"
 #include "fig_version.h"
 #include "fig_perm_int.h"
@@ -24,17 +25,29 @@ static inline float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
 // ----- the device -----
 
+static bool vibrate = true;
 static int volume = 7, volumeBefore = 7, brightness = 8;
 
 void fig_device_apply(void)
 {
     char b[8];
+    if (fig_has(FIG_HW_VIBRATION) && settings_get("vibrate", b, sizeof b)) vibrate = b[0] != '0';
     if (settings_get("vol", b, sizeof b)) volume = atoi(b);
     if (settings_get("bright", b, sizeof b)) brightness = atoi(b);
     if (volume < 0 || volume > 10) volume = 7;
     if (brightness < 1 || brightness > 8) brightness = 8;
     audio_volume(volume * 10);
     board_brightness(brightness * 100 / 8);
+}
+void fig_vibrate(unsigned ms)
+{
+    if (fig_has(FIG_HW_VIBRATION) && (!ms || (vibrate && !audio_recording())))
+        board_vibrate(ms > 500 ? 500 : ms);
+}
+void fig__vibrate_sfx(int kind)
+{
+    if (kind == FIG_SFX_NOTIFY || kind == FIG_SFX_ALARM)
+        fig_vibrate(kind == FIG_SFX_NOTIFY ? 75 : 200);
 }
 int fig_volume(void) { return volume; }
 void fig_volume_set(int v)
@@ -125,15 +138,15 @@ extern int link_host_count(void);
 
 // The rows this board shows (fig_hw.h): Volume is Lights on a board with LEDs and no speaker; Battery only with one.
 // sRow[k] is the row shown k-th (1…), sN how many with the header.
-static int sRow[12], sN;
+static int sRow[13], sN;
 static bool lightsRow(void) { return !fig_has(FIG_HW_SPEAKER) && fig_has(FIG_HW_LEDS); }
 static void settings_rows(void)
 {
     sN = 1;
     for (int i = 1; i < 11; i++) {
-        if (i == 3 && !fig_has(FIG_HW_SPEAKER) && !fig_has(FIG_HW_LEDS)) continue;
         if (i == 5 && !fig_has(FIG_HW_BATTERY)) continue;
-        sRow[sN++] = i;
+        if (i != 3 || fig_has(FIG_HW_SPEAKER) || fig_has(FIG_HW_LEDS)) sRow[sN++] = i;
+        if (i == 3 && fig_has(FIG_HW_VIBRATION)) sRow[sN++] = 12;
     }
     sRow[sN++] = 11;                                     // Date & time, last (sys/datetime_ui.c)
 }
@@ -161,8 +174,9 @@ static void settings_fill(void)
     const struct { int icon; const char *label; } rows[] = { { 0 }, { FIG_ICON_WIFI, "Wi-Fi" }, { FIG_ICON_DEVICES, "Connected devices" },
         { FIG_ICON_VOLUME, "Volume" }, { FIG_ICON_LIGHT_MODE, "Display" }, { FIG_ICON_BATTERY, "Battery" }, { FIG_ICON_PLAY, "Gestures" },
         { FIG_ICON_INFO, "About" }, { FIG_ICON_WATCH, "Face" }, { FIG_ICON_APPS, "Apps" }, { FIG_ICON_SETTINGS, "System" },
-        { FIG_ICON_SCHEDULE, "Date & time" } };
+        { FIG_ICON_SCHEDULE, "Date & time" }, { FIG_ICON_NOTIFICATIONS, "Vibration" } };
     { extern void fig__datetime_row_line(char *out, size_t n); fig__datetime_row_line(S.sub[11], sizeof S.sub[11]); }
+    snprintf(S.sub[12], sizeof S.sub[12], "Alerts and alarms");
     snprintf(S.sub[6], sizeof S.sub[6], "Take the tour");
     snprintf(S.sub[8], sizeof S.sub[8], "%s", fig__face_name());            // Face: the current one (an app's name too)
     const fig_app_t *fa = fig_face_app();
@@ -175,6 +189,7 @@ static void settings_fill(void)
         bool lights = i == 3 && lightsRow();
         S.b[k] = (fig_button_t){ .icon = lights ? FIG_ICON_LIGHTBULB : rows[i].icon, .label = lights ? "Lights" : rows[i].label,
                                  .sub = i < 7 || i == 8 || (i == 9 && fa) || i >= 10 ? S.sub[i] : NULL, .trailing = FIG_TRAIL_NONE };
+        if (i == 12) S.b[k].trailing = vibrate ? FIG_TRAIL_SWITCH_ON : FIG_TRAIL_SWITCH_OFF;
     }
 }
 static void settings_enter(void)
@@ -195,6 +210,12 @@ static void settings_tap(float x, float y)
     int k = fig_list_hit(&S.L, x, y);
     if (k < 1 || k >= sN) return;
     int i = sRow[k];
+    if (i == 12) {
+        vibrate = !vibrate;
+        settings_set("vibrate", vibrate ? "1" : "0");
+        fig_vibrate(vibrate ? 75 : 0);
+        return;
+    }
     if (i == 3 && lightsRow()) { fig_sfx(FIG_SFX_CLICK); fig_nav_push(&FIG_SCREEN_LIGHTS, FIG_ENTER_PUSH); return; }
     fig_sfx(FIG_SFX_CLICK);
     if (i == 6) { fig_tour_start(); return; }            // Gestures: the tour, from the face

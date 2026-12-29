@@ -252,19 +252,22 @@ def detected_chip(esptool_output):
     return m.group(1).strip() if m else None
 
 
-def table_labels(b):
-    """The labels of a partition table image (0x8000, 0xC00 bytes): [] when there is none (erased flash, other data)."""
-    out = []
+def table_offsets(b):
+    """Partition label to offset, empty for an erased chip or a non-ESP table."""
+    out = {}
     for i in range(0, len(b) - 31, 32):
         e = b[i:i + 32]
         if e[:2] != b'\xaa\x50': break
-        out.append(e[12:28].rstrip(b'\0').decode('utf-8', 'replace'))
+        out[e[12:28].rstrip(b'\0').decode('utf-8', 'replace')] = int.from_bytes(e[4:8], 'little')
     return out
 
 
-def has_figos_table(b):
-    """A table figOS wrote: it has the figstore partition (the web flasher's test too, web/plan.js)."""
-    return 'figstore' in table_labels(b)
+def installed_refusal(board, app, read):
+    """The IDF custom descriptor follows the image, segment and app headers. Older images have no tag."""
+    tag = read(app + 0x120, 32)
+    if tag is None: return 'Could not read the installed firmware model. Nothing was written.'
+    if tag.startswith(b'figOS:') and tag.rstrip(b'\0') != b'figOS:' + board.encode():
+        return f'The installed firmware is for a different board than {board}. Check the model or see docs/recovery.md. Nothing was written.'
 
 
 def detected_mb(esptool_output):
@@ -280,7 +283,7 @@ def needed_mb(flasher_args):
     return int(m.group(1)) if m else None
 
 
-# ----- which board: the supported profiles (tools/figos/profiles), told apart by their flash chip -----
+# ----- which board: the supported profiles (tools/figos/profiles), flash sizes may overlap -----
 DEFAULT_BOARD = 'waveshare-amoled-1.75c'
 PROFILES = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'figos', 'profiles')
 
@@ -298,9 +301,13 @@ def board_name(bid):
     return supported_boards().get(bid, {}).get('name', bid)
 
 
+def boards_for_mb(mb):
+    return [b for b, j in supported_boards().items() if j['soc'].get('flash_mb') == mb]
+
+
 def board_for_mb(mb):
-    """The supported board with a flash chip of mb MB (the 1.75C has 32, the CrowPanel 16), None when none or several do."""
-    hits = [b for b, j in supported_boards().items() if j['soc'].get('flash_mb') == mb]
+    """The supported board with a flash chip of mb MB (the 1.75C has 32, two boards share 16), None when none or several do."""
+    hits = boards_for_mb(mb)
     return hits[0] if len(hits) == 1 else None
 
 
@@ -315,17 +322,30 @@ def project_has_boards(project):
     except OSError: return False
 
 
+def build_refusal(build, board):
+    """The two 16 MB builds have the same layout. Older builds predate StopWatch support."""
+    marker = os.path.join(build, 'figos-board.txt')
+    if os.path.isfile(marker):
+        if open(marker).read().strip() != (board or DEFAULT_BOARD):
+            return 'the build folder belongs to a different board. Use a separate build folder. Nothing was written.'
+    elif board == 'm5stack-stopwatch':
+        return 'missing board identity. Reconfigure the StopWatch build. Nothing was written.'
+    return None
+
+
 def flash_refusal(have, need):
     """Why this build can't go on this chip (a sentence), or None. An unknown size isn't a refusal: esptool's own
     size checks still apply. A chip bigger than the build is refused too when it is another supported board's (a
     CrowPanel build on the 1.75C): the firmware would boot and drive pins that board doesn't have."""
     if have is None or need is None or have == need: return None
-    there, built = board_for_mb(have), board_for_mb(need)
-    if have > need and not (there and built and there != built): return None
+    there, built = board_for_mb(have), boards_for_mb(need)
+    if have > need and not (boards_for_mb(have) and built): return None
     if have < need:
         why = f'this firmware needs {need} MB of flash and this board has {have:g} MB. Its partitions end past the chip, so it would not boot'
     else:
-        why = f'this firmware is for the {board_name(built)} and this board, with {have:g} MB of flash, is the {board_name(there)}'
+        names = ' or '.join(map(board_name, built))
+        actual = ' or '.join(map(board_name, boards_for_mb(have)))
+        why = f'this firmware is for the {names} and this board, with {have:g} MB of flash, is the {actual}'
     hint = f' (bin/figos-board flash finds the board itself; --board {there} names it)' if there else ''
     names = ', '.join(f'{j["name"]} ({j["soc"]["flash_mb"]} MB)' for j in supported_boards().values())
     return f'refused: {why}{hint}. figOS supports {names}: tools/figos/profiles. Nothing was written.'

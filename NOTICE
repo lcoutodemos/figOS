@@ -24,6 +24,8 @@ This product includes third-party work, each under its own licence:
   bands, the microphone's gain and high-pass) learnt from Meta's Muse Gadget SDK, Copyright Meta Platforms, Inc. and
   affiliates, under the Apache License 2.0 (https://github.com/facebookincubator/muse-gadget-sdk; components/figos/core/
   board.c, audio.c, components/figos/sys/os.c).
+- BMI270 initialization data, Copyright (c) 2023 Bosch Sensortec GmbH, under the BSD 3-Clause License
+  (components/figos/third_party/bmi270/config.h and LICENSE there).
 - QR Code generator library, Copyright Project Nayuki, under the MIT License
   (components/figos/third_party/qrcodegen/; LICENSE.txt there).
 - esptool-js 0.7.0, Copyright Espressif Systems, under the Apache License 2.0, which bundles pako 2.1.0, Copyright Vitaly Puzrin and Andrei Tuputcyn, under the MIT License, with zlib's notice

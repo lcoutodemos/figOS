@@ -35,13 +35,12 @@ end = max(int(p[3], 0) + int(p[4], 0) for p in parts)
 if end > flash * 1024 * 1024: bad.append(f'partitions.csv ends at {end:#x}, past {flash} MB')
 if any('RTC' in x for x in prof['sensors']): bad.append('the board has no RTC, its profile lists one')
 
-# IMU: axIdx/axSign in imu.c against "axes"
-s = src('components/figos/core/imu.c')
-idx = re.search(r'static int axIdx\[3\] = \{ *(\d), *(\d), *(\d) *\}', s)
-sgn = re.search(r'static float axSign\[3\] = \{ *(-?1), *(-?1), *(-?1) *\}', s)
-if not idx or not sgn: sys.exit('check-sensors: imu.c has no axIdx/axSign defaults')
-axes = ''.join(('-' if int(g) < 0 else '+') + 'xyz'[int(i)] for i, g in zip(idx.groups(), sgn.groups()))
-same('IMU axes (imu.c)', axes, prof['imu']['axes'])
+# IMU: the board's default screen axes, used in imu.c unless a calibration overrides them
+def imu_axes(board):
+    return find('components/figos/core/board.h', r'#define ' + board + r'_IMU_AXES "((?:[+-][xyz]){3})"', board + ' IMU axes')
+
+axes = imu_axes('WAVESHARE')
+same('Waveshare IMU axes', axes, prof['imu']['axes'])
 
 # RTC: never probed (no 0x51 / PCF85063 in board.c), SNTP servers, the tz default, "no time yet"
 rtc = prof['rtc']
@@ -96,7 +95,34 @@ same('CST9217 address', ta and ta.upper().replace('0X', '0x'), t['i2c_addr'].upp
 pa = find(MC + 'waveshare__esp32_s3_touch_amoled_1_75c/include/bsp/esp32_s3_touch_amoled_1_75c.h', r'#define BSP_POWER_AMP_IO +\(GPIO_NUM_(\d+)\)', 'PA pin')
 same('speaker PA GPIO', pa and int(pa), spk['pa_gpio'])
 
+# StopWatch: the two touch revisions share the same screen orientation and one ES8311 owns both directions.
+sw = json.loads(src('tools/figos/profiles/m5stack-stopwatch.json'))
+sw_src = 'components/figos/core/board_stopwatch.c'
+for dev, key in [('imu', 'imu'), ('rtc', 'rtc'), ('pmu', 'pmu'), ('touch', 'touch'), ('ioe', 'vibration')]:
+    addr = find(sw_src, dev + r' = device\((0x[0-9a-f]+)\)', 'StopWatch ' + dev)
+    same('StopWatch ' + dev, addr, sw[key]['i2c_addr'].lower())
+if 'touch = device(' + sw['touch']['alternate']['i2c_addr'].lower() + ')' not in src(sw_src):
+    bad.append('StopWatch alternate touch address')
+same('StopWatch TE', find(sw_src, r'\.te = (\d+)', 'StopWatch TE'), str(sw['display']['pins']['te_gpio']))
+same('StopWatch touch IRQ', find(sw_src, r'TP_INT = (\d+)', 'StopWatch touch IRQ'), str(sw['touch']['int_gpio']))
+same('StopWatch IMU axes', imu_axes('STOPWATCH'), sw['imu']['axes'])
+for side in ('mic', 'speaker'):
+    same('StopWatch ' + side + ' address', spk['i2c_addr'], sw[side]['i2c_addr'])
+    same('StopWatch ' + side + ' rate', int(rate) if rate else None, sw[side]['rate_hz'])
+    if fs: same('StopWatch ' + side + ' format', tuple(map(int, fs.groups())), (sw[side]['channels'], sw[side]['bits']))
+same('StopWatch mic gain', g and float(g), float(sw['mic']['gain_db']))
+same('StopWatch mic high-pass', hp and int(hp), sw['mic']['highpass_hz'])
+same('StopWatch max seconds', ms and int(ms), sw['mic']['max_seconds'])
+same('StopWatch default volume', dv and int(dv), sw['speaker']['volume_default'])
+same('StopWatch low battery', low and int(low), sw['pmu']['low_pct'])
+for k in ('tz_default', 'sntp', 'no_time_before'):
+    same('StopWatch clock ' + k, rtc[k], sw['rtc'][k])
+for k in ('swap_xy', 'mirror_x', 'mirror_y'):
+    same('StopWatch touch ' + k, False, sw['touch'][k])  # both decoders return panel coordinates
+same('StopWatch flash', find('sdkconfig.defaults.m5stack-stopwatch', r'FLASHSIZE_(\d+)MB=y', 'StopWatch flash'), str(sw['soc']['flash_mb']))
+
 if bad: sys.exit('check-sensors:\n  ' + '\n  '.join(bad))
 print(f'sensors: IMU {axes}, RTC unused (SNTP, by hand, tz {rtc["tz_default"]}), PMU {pmu["i2c_addr"]} low {pmu["low_pct"]} %, '
       f'audio {rate} Hz x{mic["channels"]} {mic["bits"]}-bit, touch {t["i2c_addr"]} mirror x+y'
       + (f' ({len(skipped)} managed-component checks skipped: no managed_components/)' if skipped else ''))
+print('StopWatch: PMU, RTC, IMU, motor, touch, TE, audio and flash match the board profile')

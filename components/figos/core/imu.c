@@ -1,4 +1,4 @@
-// The IMU service (imu.h): one reading of the QMI8658 a frame while any app has it started, handed to each
+// The IMU service (imu.h): one reading of the sensor a frame while any app has it started, handed to each
 // subscriber at its own rate through its own one-pole low-pass; the sensor is powered off when nobody uses it.
 #include "fig_os.h"
 #include "imu.h"
@@ -34,9 +34,10 @@ static bool lastOk;
 // Waveshare ESP32-S3-Touch-AMOLED-1.75C: the QMI8658 sits a quarter turn from the panel. Measured by hand on the board
 // 2026-10-19 (on the board, the Level bubble went 12 -> 3 and 3 -> 6 with the chip's axes taken as the screen's; standing on
 // its 6 o'clock edge, 12 up, the chip reads x +1 g): screen x = -chip y, screen y = +chip x, z = +chip z ("-y+x+z").
-// Setting "imu.axes" (same form) overrides it for another board; tools/figos/profiles records it per device.
-static int axIdx[3] = { 1, 0, 2 };
-static float axSign[3] = { -1, 1, 1 };
+// M5Stack's StopWatch HAL passes chip Y for right and chip X for down. figOS uses Y up.
+// Setting "imu.axes" overrides the board default. tools/figos/profiles records it per device.
+static int axIdx[3];
+static float axSign[3];
 
 // The inverse, from the same tables (the host harness: its scenarios give screen axes, its sensor hands chip axes, so
 // the simulator goes through the board's mapping): chip[axIdx[i]] = screen[i] * axSign[i] (the signs are +-1).
@@ -47,12 +48,13 @@ void fig__imu_chip_from_screen(const float screen[3], float chip[3])
 
 static void axes_load(void)
 {
-    char s[16];
-    if (!settings_get("imu.axes", s, sizeof s) || strlen(s) != 6) return;
-    for (int i = 0; i < 3; i++) {
+    char s[16] = "";
+    bool valid = settings_get("imu.axes", s, sizeof s) && strlen(s) == 6;
+    for (int i = 0; valid && i < 3; i++) {
         char sg = s[2 * i], ax = s[2 * i + 1];
-        if ((sg != '+' && sg != '-') || ax < 'x' || ax > 'z') return;
+        if ((sg != '+' && sg != '-') || ax < 'x' || ax > 'z') valid = false;
     }
+    if (!valid) memcpy(s, BOARD_IMU_AXES, 7);
     for (int i = 0; i < 3; i++) { axSign[i] = s[2 * i] == '-' ? -1 : 1; axIdx[i] = s[2 * i + 1] - 'x'; }
 }
 
@@ -101,7 +103,14 @@ static void cmd_imu(const char *a0, const char *rest0)
         printf("@OK imu inject %s\n", injMode == 0 ? "off" : injMode == 1 ? "fixed" : "circle");
         return;
     }
-    if (!lastOk) { float v[6]; board_imu_power(true); vTaskDelay(pdMS_TO_TICKS(150)); lastOk = sample(v, 0); memcpy(last, v, sizeof v); if (!powered) board_imu_power(false); }
+    if (!powered || !lastOk) {
+        float v[6];
+        if (!powered) { board_imu_power(true); vTaskDelay(pdMS_TO_TICKS(150)); }
+        lastOk = sample(v, 0);
+        if (!powered) board_imu_power(false);
+        if (!lastOk) { printf("@ERR imu no sample\n"); return; }
+        memcpy(last, v, sizeof v);
+    }
     printf("@OK imu %s a %.3f %.3f %.3f g %.1f %.1f %.1f subscribers %d%s\n", powered ? "on" : "off", last[0], last[1], last[2],
            last[3], last[4], last[5], (int)(subs[0].on + subs[1].on + subs[2].on + subs[3].on), injMode ? " (injected)" : "");
 }
