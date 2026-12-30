@@ -1,0 +1,59 @@
+# Tour of Meet: disconnected, incoming prompt, live/muted mic, camera, reactions, top bar blind, calendar alert
+open meet
+wait 0.8
+expect screen meet
+shot 01-disconnected
+
+# Incoming Google Meet call prompt -> tap Yes (right button)
+console meet prompt
+wait 0.4
+shot 02-prompt
+tap 314 318
+wait 0.4
+expect screen meet
+console meet talk Alex
+wait 0.3
+shot 03-live
+
+# Tap center hero disc to mute
+tap 233 220
+wait 0.4
+shot 04-muted
+
+# Swipe left to Camera page and toggle
+swipe left
+wait 0.6
+shot 05-camera
+tap 233 220
+wait 0.4
+shot 06-camera-off
+
+# Swipe left to Reactions page and tap Love
+swipe left
+wait 0.6
+shot 07-reactions
+tap 125 150
+wait 0.3
+shot 08-react-tap
+
+# Open top bar blind and visit Settings submenu
+tap 233 26
+wait 0.8
+shot 09-blind
+drag 233 300 233 80 0.15
+wait 0.6
+drag 233 300 233 80 0.15
+wait 0.6
+tap 233 340
+wait 0.6
+shot 10-settings
+drag 233 440 233 120 0.3
+wait 0.8
+
+# Calendar alert -> Dismiss via EdgeButton
+console meet cal Standup
+wait 0.6
+shot 11-calendar
+tap 233 410
+wait 0.4
+shot 12-ready

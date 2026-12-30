@@ -14,6 +14,7 @@
 #include "playground.h"
 #include "lamp.h"
 #include "orbit.h"
+#include "meet.h"
 
 void app_main(void)
 {
@@ -28,5 +29,6 @@ void app_main(void)
     fig_app_register(&CONTROLLER_APP);
     fig_app_register(&NOTES_APP);
     fig_app_register(&PLAYGROUND_APP);
+    fig_app_register(&MEET_APP);
     fig_run();
 }
