@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Google Meet Helper</title>
+    <link rel="stylesheet" href="session.css" />
+  </head>
+  <body>
+    <a class="skip" href="#panel-overview">Skip to controls</a>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <div class="mark" aria-hidden="true">
+            <span></span>
+            <span></span>
+          </div>
+          <div>
+            <h1>Google Meet Helper</h1>
+            <p class="lede">
+              Keep this tab open to sync Google Meet with figOS over BLE.
+            </p>
+          </div>
+        </div>
+        <div class="top-actions">
+          <div id="status" class="pill" data-state="idle" role="status">
+            Not connected
+          </div>
+          <button id="connect" type="button">Connect figOS</button>
+        </div>
+      </header>
+      <p
+        id="status-detail"
+        class="status-line status-detail"
+        role="status"
+        hidden
+      ></p>
+
+      <section
+        id="calendar"
+        class="prompt prompt-plain"
+        hidden
+        aria-labelledby="calendar-heading"
+      >
+        <div>
+          <h2 id="calendar-heading">Calendar alert</h2>
+          <p class="hint">
+            <span id="calendar-title">Event</span>
+            ·
+            <span id="calendar-when">soon</span>
+          </p>
+        </div>
+        <div class="actions">
+          <button id="calendar-dismiss" type="button">Dismiss</button>
+        </div>
+      </section>
+
+      <section
+        id="meet-prompt"
+        class="prompt prompt-plain"
+        hidden
+        aria-labelledby="meet-prompt-title"
+      >
+        <div>
+          <h2 id="meet-prompt-title">Meet call detected</h2>
+          <p class="hint">Enable Google Meet controls on your figOS device?</p>
+        </div>
+        <div class="actions">
+          <button id="meet-yes" type="button">Yes, enable controls</button>
+          <button id="meet-no" type="button" class="secondary">Not now</button>
+        </div>
+      </section>
+
+      <section
+        id="meet-reopen"
+        class="prompt prompt-plain"
+        hidden
+        aria-labelledby="meet-reopen-title"
+      >
+        <div>
+          <h2 id="meet-reopen-title">Call still active</h2>
+          <p class="hint">Switch your figOS device to Google Meet controls?</p>
+        </div>
+        <div class="actions">
+          <button id="meet-reopen-btn" type="button">Use Meet controls</button>
+        </div>
+      </section>
+
+      <main>
+        <section class="panel" id="panel-overview" data-active="true">
+          <div class="panel-head">
+            <h2>Live Meet Status</h2>
+            <p class="hint">
+              Syncs mute, camera, raised hand, reactions, active speaker, and
+              meeting details with the Meet app on figOS.
+            </p>
+          </div>
+          <div class="grid">
+            <dl class="stat">
+              <dt>Call</dt>
+              <dd id="meet">wait</dd>
+            </dl>
+            <dl class="stat">
+              <dt>Camera</dt>
+              <dd id="camera">unknown</dd>
+            </dl>
+            <dl class="stat">
+              <dt>Speaking</dt>
+              <dd id="speaker">—</dd>
+            </dl>
+            <dl class="stat">
+              <dt>Meeting</dt>
+              <dd id="meeting-title">—</dd>
+            </dl>
+            <dl class="stat">
+              <dt>Participants</dt>
+              <dd id="participants">—</dd>
+            </dl>
+            <dl class="stat">
+              <dt>Hand</dt>
+              <dd id="hand">down</dd>
+            </dl>
+            <dl class="stat">
+              <dt>Presenting</dt>
+              <dd id="presenting">no</dd>
+            </dl>
+            <dl class="stat">
+              <dt>Calendar</dt>
+              <dd id="calendar-now">idle</dd>
+            </dl>
+          </div>
+        </section>
+      </main>
+    </div>
+    <script type="module" src="src/session.js"></script>
+  </body>
+</html>

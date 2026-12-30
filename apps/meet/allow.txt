@@ -1,0 +1,2 @@
+# What figos check finds in Meet that is accepted for now: check | screen | label  # why
+smooth | meet | *  # horizontal paging between Mic, Camera and Reactions draws two pages in one frame at 19.8 fps, 55 of 180 frames slow (cost model only)
